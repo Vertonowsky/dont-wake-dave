@@ -1,0 +1,16 @@
+{
+  "name": "dont-wake-dave",
+  "productName": "Don't Wake Dave",
+  "version": "0.1.0",
+  "description": "Kooperacyjna gra 3D dla dwóch graczy na podzielonym ekranie",
+  "main": "electron.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "sh test/all.sh",
+    "build:win": "electron-packager . DontWakeDave --platform=win32 --arch=x64 --out=dist --overwrite --ignore=\"^/(dist|test)\""
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

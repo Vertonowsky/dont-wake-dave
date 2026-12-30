@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Don't Wake Dave</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div class="half dream" id="hD">
+    <div class="card"><b class="who">SEN DAVE'A</b><p class="task"></p><span class="prog"></span></div>
+    <div class="info"></div>
+    <div class="hold"></div>
+    <canvas class="map" id="mD" width="220" height="220"></canvas><i class="cross"></i>
+  </div>
+  <div class="half real" id="hR">
+    <div class="card"><b class="who">JAWA</b><p class="task"></p><span class="prog"></span></div>
+    <div class="info"></div>
+    <div class="hold"></div>
+    <canvas class="map" id="mR" width="220" height="220"></canvas><i class="cross"></i>
+  </div>
+  <div id="wake" role="meter" aria-label="Jak blisko pobudki jest Dave" aria-valuemin="0" aria-valuemax="100">
+    <div id="eye"><i></i></div><div id="bar"><i></i></div><span id="wakeTxt">Dave śpi</span>
+  </div>
+  <div id="boss" hidden><span></span><div><i></i></div></div>
+  <div id="marks"></div>
+  <div id="float"></div>
+  <div id="wait" role="status" hidden>Czekam na partnera…</div>
+  <div id="woke" hidden><strong>DAVE SIĘ OBUDZIŁ!</strong><p></p></div>
+</div>
+<div id="ui"></div>
+<noscript>Gra wymaga JavaScriptu.</noscript>
+<script src="lib/three.min.js"></script>
+<script src="lib/peerjs.min.js"></script>
+<script src="js/net.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/bot.js"></script>
+<script src="js/nights.js"></script>
+<script src="js/models.js"></script>
+<script src="js/view.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
