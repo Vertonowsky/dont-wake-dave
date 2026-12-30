@@ -8,10 +8,10 @@ Kooperacja 3D dla dwóch graczy, na jednym ekranie albo przez internet. Jeden wi
 
 | | Ruch | Akcja 1 | Akcja 2 |
 |---|---|---|---|
-| Gracz 1 | W/S ruch, A/D obrót, Q/E krok w bok | F (uderz) | G (unik) |
+| Gracz 1 (oraz solo i internet) | WASD ruch, mysz kamera | lewy klik lub F | prawy klik lub G |
 | Gracz 2 | strzałki (obrót na boki), `,` `.` krok w bok | Enter (weź / daj) | / lub L (użyj, rzuć, śpiewaj) |
 
-Pady: lewa gałka ruch, prawa rozglądanie, A lub RT, X lub LT, Start. Esc = pauza. Mysz (menu „Gramy”): rozglądanie oraz lewy i prawy przycisk jako akcje; w solo włączona od razu.
+Pady: lewa gałka ruch, prawa rozglądanie, A lub RT, X lub LT, Start. Esc = pauza. Przy jednym ekranie mysz ma domyślnie gracz WASD; w menu wyboru nocy można ją oddać graczowi ze strzałkami albo wyłączyć (wtedy A/D obraca).
 
 ## Kod
 - `js/sim.js` – cała logika, bez grafiki

@@ -30,7 +30,13 @@
         this.cam.add(this.torch, this.torch.target);
       }
       this.arms = new T.Group(); this.cam.add(this.arms); // ręce i przedmiot przed oczami
-      this.objs = new Map(); this.fx = [];
+      this.objs = new Map(); this.fx = []; this.rings = []; this.kick = 0;
+      this.aim = new T.Mesh(new T.RingGeometry(0.42, 0.52, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: dream ? '#ff4f5e' : '#ffe45c', transparent: true, depthWrite: false, side: T.DoubleSide })); // podświetla to, na co zadziała przycisk
+      this.scene.add(this.aim);
+      if (dream) { // smuga po ciosie
+        this.slash = new T.Mesh(new T.TorusGeometry(0.5, 0.03, 4, 24, 2.4), new T.MeshBasicMaterial({ color: '#fff6c9', transparent: true, depthWrite: false }));
+        this.slash.position.set(0, -0.12, -0.85); this.cam.add(this.slash);
+      }
       this.fxMesh = new T.InstancedMesh(new T.BoxGeometry(0.09, 0.09, 0.09), new T.MeshBasicMaterial(), 160);
       this.fxMesh.frustumCulled = false; this.scene.add(this.fxMesh);
       this.fxMesh.setColorAt(0, new T.Color(1, 1, 1));
@@ -66,7 +72,7 @@
       for (const side of [this.d, this.w]) {
         if (side.map) { side.scene.remove(side.map); side.map.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.userData.own) { o.geometry.dispose(); o.material.dispose(); } }); }
         for (const o of side.objs.values()) side.scene.remove(o);
-        side.objs.clear(); side.fx.length = 0;
+        side.objs.clear(); side.fx.length = 0; for (const r of side.rings) side.scene.remove(r); side.rings.length = 0;
         const dr = side.dream, q = dr ? n.dream : n.real, k = dr ? 1 : 0, map = (side.map = new T.Group()), roof = !dr && !n.outdoor;
         const own = (geo, mat) => { const m = new T.Mesh(geo, mat); m.userData.own = true; map.add(m); return m; };
         side.scene.background = new T.Color(q.bg);
@@ -150,7 +156,9 @@
       const ring = (count, r0, r1, f) => Array.from({ length: count }, (_, i) => { const t = (i / count) * 6.283 + rnd(i, 4) * 0.3, r = r0 + rnd(i, 5) * (r1 - r0); return { x: cx + Math.cos(t) * r, z: cz + Math.sin(t) * r, ry: rnd(i, 6) * 6, ...f(i) }; });
       if (dr) {
         map.add(DWD.instances('cloudBig', ring(34, 24, 52, (i) => { const s = 1.4 + rnd(i, 7) * 2.6; return { y: -4 + rnd(i, 8) * 20, s: [s, s * 0.8, s] }; }), [['s', '#ffffff', [0.9], [-0.7, 0, 0]], ['s', '#ffffff', [1.2], [0.4, 0.2, 0]], ['s', '#ffffff', [0.7], [1.5, -0.1, 0.2]]]));
-        map.add(DWD.instances('island', ring(9, 25, 44, (i) => { const s = 1 + rnd(i, 9) * 1.8; return { y: 1 + rnd(i, 3) * 8, s: [s, s, s] }; })));
+        const { floor, wall, lava } = n.dream; // kolory z palety nocy, żeby nad lawą nie rosła zielona trawa
+        map.add(DWD.instances('island' + n.name, ring(9, 25, 44, (i) => { const s = 1 + rnd(i, 9) * 1.8; return { y: 1 + rnd(i, 3) * 8, s: [s, s, s] }; }),
+          [['k', wall, [2.2, 3.4, 7], [0, -1.7, 0], [Math.PI, 0, 0]], ['c', floor[1], [2.25, 2.2, 0.35, 9], [0, 0.1, 0]], ['c', '#fff3d9', [0.4, 0.5, 2], [0.4, 1.2, 0]], ['k', lava, [0.65, 1.1], [0.4, 2.7, 0]], ['c', '#fff3d9', [0.28, 0.34, 1.3], [-0.7, 0.9, 0.4]], ['k', lava, [0.48, 0.8], [-0.7, 1.9, 0.4]]]));
       } else {
         const win = []; for (let y = 0; y < 5; y++) for (const x of [-0.3, 0, 0.3]) if ((x * 10 + y * 7) % 3) for (const s of [1, -1]) win.push(['b', '!#ffce7a', [0.14, 0.1, 0.02], [x, 0.12 + y * 0.18, 0.5 * s]], ['b', '!#ffce7a', [0.02, 0.1, 0.14], [0.5 * s, 0.12 + y * 0.18, x]]);
         map.add(DWD.instances('house', ring(46, 20, 40, (i) => ({ y: -6, s: [4 + rnd(i, 2) * 3, 9 + rnd(i, 7) * 13, 4 + rnd(i, 8) * 3] })), [['b', '#26304a', [1, 1, 1], [0, 0.5, 0]], ...win]));
@@ -289,22 +297,54 @@
       for (const p of s.pads) { const m = side.padMesh[p.n], on = p.lit > 0 || s.m.padsFor; m.material.emissiveIntensity = p.lit > 0 ? 1.2 : on ? 0.35 + Math.sin(t * 4) * 0.15 : 0.1; }
       // sprzątanie tego, co zniknęło z symulacji
       for (const [id, o] of side.objs) if (o.userData.seen !== this.frame) { side.scene.remove(o); side.objs.delete(id); }
+      // fale dźwięku z dzwoniących rzeczy, smuga za rzuconym przedmiotem
+      const every = (sec) => Math.floor(t / sec) !== Math.floor((t - dt) / sec);
+      if (every(0.55)) for (const n of s.noisy) if (n.on) this.ring(n.x, n.z, '#ff8080', 2.2, dr ? 'd' : 'r');
+      if (every(0.05)) for (const i of s.items) if (i.fly) this.burst(i.x, i.z, '#ffffff', 1, dr ? 'd' : 'r', -1);
+      const a = this.target(side), k = side.aim; k.visible = !!a;
+      if (a) { const q = (a.r ? a.r * 2 : 1) * (1.1 + Math.sin(t * 7) * 0.1); k.position.set(a.x, this.h(a.x, a.z) + 0.09, a.z); k.scale.set(q, 1, q); k.material.opacity = 0.75; }
+      if (dr) { const w = DWD.ITEMS[s.dave.weapon], q = Math.max(0, s.dave.swing) / 0.22; side.slash.visible = q > 0 && !w.shot; side.slash.material.opacity = q * 0.8; side.slash.rotation.z = 0.2 + q * 1.4; }
       this.particles(side, dt);
     }
-    burst(x, z, color, n = 12, only) {
-      for (const side of only === 'd' ? [this.d] : only === 'r' ? [this.w] : [this.d, this.w]) for (let i = 0; i < n && side.fx.length < 160; i++) {
+    // na co zadziała teraz przycisk danego gracza
+    target(side) {
+      const s = this.sim, r = s.mate, w = DWD.ITEMS[s.dave.weapon];
+      if (s.state !== 'play') return null;
+      if (side.dream) return s.mons.find((m) => s.inArc(m, w.shot ? 5 : w.range + m.r - 0.3)) || null;
+      const u = s.usable(); if (u) return u.o;
+      if (!r.hold) return s.itemAhead();
+      if (r.hold.kind === 'plank') return s.gapNear();
+      return !DWD.ITEMS[r.hold.kind].tool && DWD.dist(r, s.dave) < 1.7 ? s.dave : null;
+    }
+    sides(only) { return only === 'd' ? [this.d] : only === 'r' ? [this.w] : [this.d, this.w]; }
+    ring(x, z, color, r = 1.5, only) { // rozchodząca się fala na podłodze
+      for (const side of this.sides(only)) {
+        if (!this.shows(side) || side.rings.length > 20) continue;
+        const m = new T.Mesh(this.ringGeo = this.ringGeo || new T.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: T.DoubleSide }));
+        m.position.set(x, this.h(x, z) + 0.12, z); m.userData = { t: 0, r }; side.rings.push(m); side.scene.add(m);
+      }
+    }
+    // g = ciężar cząstek; ujemny unosi je w górę
+    burst(x, z, color, n = 12, only, g = 9) {
+      for (const side of this.sides(only)) if (this.shows(side)) for (let i = 0; i < n && side.fx.length < 160; i++) {
         const a = Math.random() * 6.28, v = 1 + Math.random() * 2.5, y = this.h(x, z);
-        side.fx.push({ x, y: y + 0.7, y0: y + 0.05, z, vx: Math.cos(a) * v, vy: 1.5 + Math.random() * 3, vz: Math.sin(a) * v, t: 0.7 + Math.random() * 0.3, c: new T.Color(Array.isArray(color) ? color[i % color.length] : color) });
+        const up = g > 0 ? 1 : 0.25;
+        side.fx.push({ g, x, y: y + 0.7, y0: y + 0.05, z, vx: Math.cos(a) * v * up, vy: (1.5 + Math.random() * 3) * up, vz: Math.sin(a) * v * up, t: 0.7 + Math.random() * 0.3, c: new T.Color(Array.isArray(color) ? color[i % color.length] : color) });
       }
     }
     particles(side, dt) {
       const m = new T.Matrix4(); let i = 0;
       side.fx = side.fx.filter((p) => (p.t -= dt) > 0);
       for (const p of side.fx) {
-        p.vy -= 9 * dt; p.x += p.vx * dt; p.y = Math.max(p.y0, p.y + p.vy * dt); p.z += p.vz * dt;
+        p.vy -= p.g * dt; p.x += p.vx * dt; p.y = Math.max(p.y0, p.y + p.vy * dt); p.z += p.vz * dt;
         const k = Math.min(1, p.t * 2); m.makeScale(k, k, k).setPosition(p.x, p.y, p.z);
         side.fxMesh.setMatrixAt(i, m); side.fxMesh.setColorAt(i, p.c); i++;
       }
+      side.rings = side.rings.filter((r) => {
+        const u = r.userData; u.t += dt / 0.6;
+        if (u.t >= 1) { side.scene.remove(r); r.material.dispose(); return false; }
+        const k = 0.2 + u.r * (1 - (1 - u.t) ** 2); r.scale.set(k, 1, k); r.material.opacity = 0.8 * (1 - u.t); return true;
+      });
       side.fxMesh.count = i; side.fxMesh.instanceMatrix.needsUpdate = true; side.fxMesh.instanceColor.needsUpdate = true;
     }
 
@@ -336,6 +376,7 @@
         const bob = this.shakeOn ? Math.abs(Math.sin(side.bob * 0.5)) * 0.035 * sp : 0, sh = this.shakeOn ? this.shake * 0.025 : 0;
         const y = this.h(e.x, e.z) + EYE + bob; side.eyeY = Math.abs((side.eyeY || 0) - y) > 1 ? y : side.eyeY + (y - side.eyeY) * Math.min(1, dt * 14 || 1);
         side.cam.position.set(e.x, side.eyeY, e.z);
+        if (side.kick > 0) { side.kick = Math.max(0, side.kick - dt * 4); side.cam.fov = (this.solo ? 62 : 72) + (this.shakeOn ? side.kick * 12 : 0); side.cam.updateProjectionMatrix(); } // szarpnięcie przy uniku
         // kamera three.js patrzy w -z, a postacie w +z
         side.cam.rotation.set(side.pitch + Math.cos(this.t * 53) * sh, side.yaw + Math.PI + Math.sin(this.t * 61) * sh, side.dream && this.shakeOn ? Math.sin(this.t * 0.8) * 0.012 : 0);
         side.cam.updateMatrixWorld(); // przed sync, bo HUD rzutuje z tej macierzy

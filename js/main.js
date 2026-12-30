@@ -37,18 +37,18 @@
   addEventListener('pointerdown', (e) => {
     audio.init();
     if (mode !== 'play' || paused || mouseSet() < 0) return;
-    if (document.pointerLockElement) pressed.add('Mouse' + e.button), down.add('Mouse' + e.button); else lockMouse();
+    if (document.pointerLockElement || noLock) pressed.add('Mouse' + e.button), down.add('Mouse' + e.button); else lockMouse();
   });
   addEventListener('pointerup', (e) => down.delete('Mouse' + e.button));
   addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
 
   // ---------- patrzenie ----------
   const look = { D: { yaw: 0, pitch: -0.1, spin: 0 }, R: { yaw: 0, pitch: -0.1, spin: 0 } };
-  let mdx = 0, mdy = 0, hadLock = false;
+  let mdx = 0, mdy = 0, hadLock = false, noLock = false, edge = 0; // noLock = przeglądarka (np. okno podglądu) nie umie przejąć myszy
   const split = () => setup.players === '2' && !net; // dwoje graczy przy jednym komputerze
   const mouseSet = () => (split() ? setup.mouse : 0); // który zestaw ma mysz; -1 = żaden
-  const lockMouse = () => { if (mouseSet() < 0) return; try { const p = $('#c').requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* bez blokady kursora zostają klawisze */ } };
-  addEventListener('mousemove', (e) => { if (document.pointerLockElement) { mdx += e.movementX; mdy += e.movementY; } });
+  const lockMouse = () => { if (mouseSet() < 0) return; try { const p = $('#c').requestPointerLock(); if (p && p.catch) p.catch((e) => { noLock = e.name === 'WrongDocumentError'; }); } catch (e) { /* bez blokady kursora zostają klawisze */ } };
+  addEventListener('mousemove', (e) => { if (mode === 'play' && !paused && mouseSet() >= 0) { mdx += e.movementX; mdy += e.movementY; } edge = e.clientX > innerWidth * 0.94 ? 1 : e.clientX < innerWidth * 0.06 ? -1 : 0; });
   document.addEventListener('pointerlockchange', () => { // Esc zwalnia kursor bez zdarzenia klawisza
     if (!document.pointerLockElement && hadLock && mode === 'play' && !paused) pause();
     hadLock = !!document.pointerLockElement;
@@ -90,7 +90,7 @@
       const k = SETS[i], any = (l, s) => l.some((c) => s.has(c));
       const side = any(k.r, down) - any(k.l, down), mouse = mouseSet() === i;
       o.fwd += any(k.u, down) - any(k.d, down); o.str += any(k.sr, down) - any(k.sl, down);
-      if (mouse) { o.str += side; o.lx += mdx; o.ly += mdy; mdx = mdy = 0; o.a = down.has('Mouse0'); o.b = down.has('Mouse2'); o.aP = pressed.has('Mouse0'); o.bP = pressed.has('Mouse2'); } else o.turn += side;
+      if (mouse) { o.str += side; o.lx += mdx; o.ly += mdy; mdx = mdy = 0; if (noLock) o.turn += edge; /* kursor stoi przy krawędzi, więc obracaj dalej */ o.a = down.has('Mouse0'); o.b = down.has('Mouse2'); o.aP = pressed.has('Mouse0'); o.bP = pressed.has('Mouse2'); } else o.turn += side;
       o.a = o.a || any(k.a, down); o.b = o.b || any(k.b, down); o.aP = o.aP || any(k.a, pressed); o.bP = o.bP || any(k.b, pressed);
       const p = pads[i];
       if (p) { o.str += p.x; o.fwd -= p.z; o.turn += p.lx; o.ly += p.ly * 9; for (const f of ['a', 'b', 'aP', 'bP']) o[f] = o[f] || p[f]; }
@@ -104,7 +104,7 @@
   let sim, mode = 'menu', paused = false, night = 0, endless = null, bots = {}, acc = 0;
   let net = null; // pokój internetowy: { host, role, g, link, stall, … }
   const nightOf = (n) => (n < 0 ? DWD.TUTORIAL : NIGHTS[n]), other = (r) => (r === 'D' ? 'R' : 'D');
-  const setup = { players: '2', swap: false, mouse: -1 }; // players: '2' | 'D' (solo jako Dave) | 'R' (solo jako współlokator)
+  const setup = { players: '2', swap: false, mouse: 0 }; // players: '2' | 'D' (solo jako Dave) | 'R' (solo jako współlokator)
   const LVL = () => (endless ? Math.min(12, 2 + endless.done) : night + 1);
 
   function newSim(n, level, seed = (Math.random() * 1e9) | 0) {
@@ -279,7 +279,88 @@
 
   // ---------- HUD ----------
   const QUIPS = ['„Czemu trzymam kapeć?”', '„Mamo?”', '„Kto zgasił smoka?”', '„Która godzina… CZEMU JA STOJĘ?”', '„Śnił mi się kurczak. Miał twoje oczy”.', '„Nie idę dziś do szkoły”. Dave ma 34 lata.', '„Oddaj koronę”.'];
-  function clearFx() { floats.replaceChildren(); marks.replaceChildren(); }
+  function clearFx() { floats.replaceChildren(); marks.replaceChildren(); for (const n of document.querySelectorAll('.feed, #gain, #banner')) n.replaceChildren(); }
+  const half = (role) => $(role === 'D' ? '#hD' : '#hR');
+  // linijka „co się stało i co z tym zrobić”; powtórka tego samego tylko odświeża wpis
+  function say(role, txt, kind = '') {
+    const f = $('.feed', half(role)), old = [...f.children].find((p) => p.textContent === txt); if (old) old.remove();
+    const p = el(`<p class="${kind}"></p>`); p.textContent = txt; p.onanimationend = () => p.remove();
+    f.append(p); while (f.children.length > 3) f.firstChild.remove();
+  }
+  function flash(role, color) {
+    if (!save.shake) return; // ta sama opcja co trzęsienie ekranu
+    const f = $('.flash', half(role)); f.style.background = `radial-gradient(#0000 45%, ${color})`; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  }
+  const pop = (box, html) => { const n = el(html); $(box).replaceChildren(n); n.onanimationend = (e) => { if (e.animationName !== 'pop') n.remove(); }; };
+  const WHY = { // dlaczego był hałas i jak go uniknąć
+    'AUĆ! KLOCEK!': ['Au! Niewidzialna pułapka na podłodze', 'Dave wszedł na klocek. Zbieraj je przed nim'],
+    'CHLUP!': ['Trafienie! Uciekaj w bok albo zrób unik', 'Dave oberwał. Możesz zasłonić go sobą'],
+    'ŁUP W CZOŁO!': ['Spadło na Ciebie. Wychodź z różowych kół', 'Dave oberwał z góry. Ostrzegaj go przed cieniami'],
+    'BZZZ!': ['Zjawa Cię dopadła. Bij je, zanim podlecą', 'Ćma obudziła Dave’a. Łap je, wchodząc w nie'],
+    'STAROWANY!': ['Szarża! Uciekaj w bok, nie do tyłu', 'Szef staranował Dave’a'],
+    'ŁUBUDU!': ['Upadek w przepaść! Poproś Kurczaka o most', 'Dave wpadł w dziurę. Połóż deskę'],
+    'BZZZT! ALARM!': ['Parzy! Poproś Kurczaka, żeby zgasił płomienie', 'Alarm! Stań na zielonej płytce, to wyłącza lasery'],
+    'NIE TEN!': ['Nie to pole. Kolejność zaczyna się od nowa', 'Nie to pole. Kolejność zaczyna się od nowa'],
+    'NIERÓWNO!': ['Nierówno! Wciśnijcie razem', 'Nierówno! Wciśnijcie razem'],
+    'PO PALCACH!': ['Zły krok!', 'Zły krok!'],
+    puf: ['', 'Poduszka stłumiła cios'],
+  };
+  const both = (d, r, kind) => { if (d) say('D', d, kind); if (r) say('R', r, kind); };
+  function feedback(e) {
+    const b = (c, n, o, g) => view.burst(e.x, e.z, c, n, o, g), i = ITEMS[e.kind], t = e.type;
+    if (t === 'noise') {
+      const w = WHY[e.txt]; if (w) both(w[0], w[1], e.txt === 'puf' ? 'good' : 'bad');
+      if (e.txt === sim.night.animalSound) both('Coś futrzastego plącze się pod nogami', 'Dave wpadł na zwierzaka. Głaszcz go zawczasu', 'bad');
+      if (e.txt === 'puf') b('#ffffff', 8, null, -1); else view.ring(e.x, e.z, e.n > 10 ? '#ff4a4a' : '#ffe08a', 0.8 + e.n * 0.1, 'r');
+      if (e.n >= 8) pop('#gain', `<b>+${Math.round(e.n)} hałasu</b>`);
+    }
+    if (t === 'smash') both('Magiczna kula pękła!', 'Wazon rozbity! Stawaj przy nim, gdy Dave przechodzi', 'bad');
+    if (t === 'hurt') { flash('D', '#ff2a2acc'); view.shake = Math.max(view.shake, 0.6); }
+    if (t === 'fall' || t === 'zap') { flash('D', '#ff8a1fcc'); view.shake = 0.8; }
+    if (t === 'dash') { view.d.kick = 1; view.burst(sim.dave.x, sim.dave.z, '#ffffff', 6, null, -1); }
+    if (t === 'grab') {
+      b('#ffe45c', 6, 'r', -1);
+      say('R', `Masz: ${i.real}. ${e.kind === 'pillow' ? 'Połóż przy tym, co bije Dave' : e.kind === 'plank' ? 'Stań przy dziurze i połóż' : 'Zanieś to Dave’owi'}`, 'tip');
+      if (!i.tool) say('D', `Kurczak niesie: ${i.dream}`);
+    }
+    if (t === 'drop') { view.ring(e.x, e.z, '#ffffff', 0.7, 'r'); const l = sim.items[sim.items.length - 1]; say('R', l && l.kind === 'pillow' ? (sim.mons.some((m) => sim.muffled(m)) ? 'Poduszka leży. Ciosy będą tu ciche' : 'Odłożone. Poduszka tłumi tylko to, co jest tuż obok') : 'Odłożone', l && l.kind === 'pillow' ? 'tip' : ''); }
+    if (t === 'give') {
+      b(['#ffe45c', '#ffffff'], 18); view.ring(e.x, e.z, '#ffe45c', 1.6); flash('D', '#ffd23f99');
+      both(`Nowa broń: ${i.dream}${i.shot ? '. Strzela na odległość' : i.shield ? '. Blokuje pociski z przodu' : i.dmg >= 3 ? '. Bije mocno, ale głośno' : ''}`, `Podane: ${i.real}. Dave widzi: ${i.dream}`, 'good');
+    }
+    if (t === 'throw') say('R', 'Rzucone!');
+    if (t === 'plank') { b(['#7ee8ff', '#ffffff'], 12); view.ring(e.x, e.z, '#7ee8ff', 1.2); both('Pojawił się kryształowy most!', 'Most gotowy. Dave może przejść', 'good'); }
+    if (t === 'ring') both('Słychać wycie banshee! Powiedz Kurczakowi', `${sim.night.noisyName || 'Telefon'} hałasuje! Biegnij do 🔔`, 'bad');
+    if (t === 'silence') { view.ring(e.x, e.z, '#8effa8', 1.6); both('Wycie ucichło', 'Cisza! Hałas już nie rośnie', 'good'); }
+    if (t === 'pet') { b(['#ff9ec7', '#ff5fa8'], 10, 'r', -1); say('R', 'Zwierzak spokojny na 18 sekund', 'good'); }
+    if (t === 'talk') { view.ring(e.x, e.z, '#8effa8', 1.4, 'r'); both('Oko patrzy gdzie indziej. Teraz!', 'Strażnik zagadany na 8 sekund', 'good'); }
+    if (t === 'spotted') { flash('D', '#ff2a2a99'); view.ring(e.x, e.z, '#ff4a4a', 2); both('Zejdź z pola widzenia Oka!', 'Strażnik widzi Dave’a! Zagadaj go', 'bad'); }
+    if (t === 'lull') { view.burst(sim.mate.x, sim.mate.z, ['#cdb8ff', '#ffffff'], 5, null, -1); view.ring(sim.mate.x, sim.mate.z, '#cdb8ff', 2.4); say('D', 'Kurczak śpiewa. Robisz się senny i wolniejszy'); say('R', 'Kołysanka działa: hałas spada', 'good'); }
+    if (t === 'pickup') { b('#7fa4ff', 6, 'r'); say('R', 'Klocek zebrany. Dave już na niego nie wejdzie', 'good'); }
+    if (t === 'splat') both('', 'Pocisk zatrzymany! Dave jest bezpieczny', 'good');
+    if (t === 'kill') { view.ring(e.x, e.z, '#c79bff', 1.4, 'd'); if (!sim.m.b && sim.mission.t !== 'survive') both(`Pokonany! ${sim.mons.length ? 'Zostało: ' + sim.mons.length : 'To już wszystkie'}`, '', 'good'); }
+    if (t === 'block') {
+      view.ring(e.x, e.z, '#c9e4ff', 0.9, 'd');
+      const m = sim.mons.find((q) => q.x === e.x && q.z === e.z);
+      if (e.txt === 'ODPORNY!' && m) { const w = ITEMS[m.weak]; both(`Ta broń nie działa. Poproś o: ${w.dream}`, 'Dave ma złą broń. Zapytaj, czego chce', 'bad'); }
+      if (e.txt === 'PANCERZ!') say('D', sim.m.b ? 'Pancerz! Czekaj, aż przeciwnik się ogłuszy' : 'Pancerz! Jeszcze nie teraz', 'tip');
+      if (e.txt === 'ZABLOKOWANE!') say('D', 'Tarcza odbiła pocisk', 'good');
+    }
+    if (t === 'crystal') { view.ring(e.x, e.z, '#ffe45c', 1); if (['collect', 'go', 'carry', 'deliver'].includes(sim.mission.t)) { const p = sim.progress(); both(`Zaliczone: ${p}`, `Dave zrobił postęp: ${p}`, 'good'); } }
+    if (t === 'carry') both('Niesiesz przyjaciela. Idź do ⭐, teraz bez walki', 'Dave kogoś niesie i idzie wolniej', 'tip');
+    if (t === 'padOk') view.ring(e.x, e.z, '#4cd97b', 1.2);
+    if (t === 'padBad') view.ring(e.x, e.z, '#ff4a4a', 1.2);
+    if (t === 'dizzy') { view.ring(e.x, e.z, '#8effa8', 2.5); both('Przeciwnik ogłuszony! Bij teraz!', 'Dave ma okazję. Podłóż poduszkę!', 'good'); }
+    if (t === 'phase') { view.ring(e.x, e.z, '#ff9ee0', 4); const w = sim.m.b && sim.m.b.weak; both(w ? `Nowa faza! Potrzebujesz: ${ITEMS[w].dream}` : 'Nowa faza!', 'Nowa faza. Zapytaj Dave’a, czego potrzebuje', 'tip'); }
+    if (t === 'bossAtk') view.ring(e.x, e.z, '#ff8a1f', 1.8);
+    if (t === 'boom') view.ring(e.x, e.z, '#ff6a1f', 1.4);
+    if (t === 'duck') { b('#ffe03f', 20, 'r'); say('R', 'Gumowa kaczka! Masz dodatkową gwiazdkę', 'good'); }
+    if (t === 'missionDone') {
+      flash('D', '#4cd97b88'); flash('R', '#4cd97b88');
+      const left = sim.night.missions.length - e.i - 1;
+      if (left) pop('#banner', `<div>Zadanie wykonane!<small>${endless ? 'Następne już czeka' : `Zostało: ${left}`}</small></div>`);
+    }
+  }
   function float(side, x, z, txt, color) {
     if (!view.shows(side)) return;
     const p = view.project(side, x, 1.3, z), { x: lo, w } = view.rect(side);
@@ -297,6 +378,7 @@
     if (e.type === 'crystal' || e.type === 'padOk') b('#ffe45c', 8);
     if (e.type === 'splat') b(['#ffd9e6', '#ff7fa8'], 10);
     if (mode !== 'play') return;
+    feedback(e);
     if (e.type === 'noise') { float(R, e.x, e.z, `${e.txt || 'HAŁAS'} +${Math.round(e.n)}`, e.n > 10 ? '#ff8080' : '#ffe08a'); }
     if (e.type === 'block') float(D, e.x, e.z, e.txt, '#c9e4ff');
     if (e.type === 'fall') float(D, e.x, e.z, 'LAWAAA!', '#ffb23f');
@@ -331,9 +413,10 @@
     const prog = [num, s.progress()].filter(Boolean).join(', ');
     setTxt($('.prog', hD), prog); setTxt($('.prog', hR), prog);
     const n = Math.min(100, s.noise), w = $('#wake');
-    w.className = n > 75 ? 'hot' : n > 45 ? 'warm' : ''; w.setAttribute('aria-valuenow', Math.round(n));
+    const calm = s.mate.lull && n > 1; hud.classList.toggle('danger', n > 75 && s.state === 'play' && !paused);
+    w.className = calm ? 'calm' : n > 75 ? 'hot' : n > 45 ? 'warm' : ''; w.setAttribute('aria-valuenow', Math.round(n));
     $('#bar i').style.width = n + '%'; $('#eye i').style.setProperty('--o', (n / 100).toFixed(2));
-    setTxt($('#wakeTxt'), n > 75 ? 'ZARAZ SIĘ OBUDZI!' : n > 45 ? 'Dave mruczy…' : 'Dave śpi');
+    setTxt($('#wakeTxt'), calm ? 'Dave zasypia ♪' : n > 75 ? 'ZARAZ SIĘ OBUDZI!' : n > 45 ? 'Dave mruczy…' : 'Dave śpi');
     $('#woke').hidden = s.state !== 'wake';
     // podpowiedzi krzyżowe
     let iD = '', iR = '';
@@ -352,13 +435,19 @@
       else { const st = q.steps[q.i]; if (st) { const b = (who) => `<div class="bubble"><small>${who}</small><span class="big">${ARW[st.dir]}</span>${ARWN[st.dir]}</div>`, wait = '<div class="bubble">Słuchaj partnera!</div>'; if (st.who === 'D') { iR = b('Powiedz Dave’owi:'); iD = wait; } else { iD = b('Powiedz Kurczakowi:'); iR = wait; } } }
     }
     setHtml($('.info', hD), iD); setHtml($('.info', hR), iR);
-    $('#wait').hidden = !(net && net.stall > 0.5 && !paused);
+    // po Esc przeglądarka przez chwilę odmawia przejęcia myszy, wtedy wystarczy kliknąć w grę
+    const stall = net && net.stall > 0.5, free = mouseSet() >= 0 && !noLock && !document.pointerLockElement && !(navigator.getGamepads && [...navigator.getGamepads()].some(Boolean));
+    $('#wait').hidden = paused || !(stall || free); setTxt($('#wait'), stall ? 'Czekam na partnera…' : 'Kliknij, żeby rozglądać się myszą');
     const kD = [0, keyName('D', 'a'), keyName('D', 'b')], kR = [0, keyName('R', 'a'), keyName('R', 'b')], wp = ITEMS[s.dave.weapon];
-    setHtml($('.hold', hD), `<b>${wp.de} ${wp.dream}</b><span><kbd>${kD[1]}</kbd> uderz</span><span><kbd>${kD[2]}</kbd> unik</span>`);
+    setHtml($('.hold', hD), `<b>${wp.de} ${wp.dream}</b><span><kbd>${kD[1]}</kbd> uderz</span><span class="${s.dave.dashCd > 0 ? 'off' : ''}"><kbd>${kD[2]}</kbd> unik</span>`);
     const u = s.usable(), h = s.mate.hold, near = dist(s.dave, s.mate);
     let act = h ? (!ITEMS[h.kind].tool && near < 1.7 ? 'daj Dave’owi' : h.kind === 'plank' && s.gapNear() ? 'połóż most' : 'odłóż') : s.itemAhead() ? 'weź: ' + ITEMS[s.itemAhead().kind].real : s.bridgeAhead() ? 'weź deskę' : '';
     let use = u ? u.txt : h ? (h.kind === 'plank' ? '' : 'rzuć') : near < 2.4 ? 'śpiewaj (trzymaj)' : '';
     setHtml($('.hold', hR), `<b>${h ? ITEMS[h.kind].re + ' ' + ITEMS[h.kind].real : 'Puste ręce'}</b>${act ? `<span><kbd>${kR[1]}</kbd> ${act}</span>` : ''}${use ? `<span><kbd>${kR[2]}</kbd> ${use}</span>` : ''}`);
+    // podpowiedź przy celowniku: tylko gdy przycisk coś teraz zrobi
+    const foe = view.target(view.d), bad = foe && foe.weak && foe.weak !== s.dave.weapon;
+    setHtml($('.prompt', hD), !foe ? '' : foe.shield ? '🛡️ Pancerz, czekaj' : bad ? `Potrzebujesz: ${ITEMS[foe.weak].de} ${ITEMS[foe.weak].dream}` : `<kbd>${kD[1]}</kbd> uderz`);
+    setHtml($('.prompt', hR), !view.target(view.w) ? '' : u ? `<kbd>${kR[2]}</kbd> ${u.txt}` : act ? `<kbd>${kR[1]}</kbd> ${act}` : '');
     const bs = $('#boss'); bs.hidden = !q.b;
     if (q.b) { setTxt($('span', bs), q.b.shield ? 'Pancerz! Unikaj ataków' : 'Ogłuszony! BIJ!'); $('i', bs).style.width = (100 * Math.max(0, q.b.hp)) / q.b.max + '%'; bs.className = q.b.shield ? '' : 'open'; }
     drawMarks(); drawMap($('#mD'), true); drawMap($('#mR'), false);
@@ -392,11 +481,11 @@
     const s = sim, l = [];
     const D = (o, i) => l.push({ side: view.d, x: o.x, z: o.z, i }), R = (o, i, c) => l.push({ side: view.w, x: o.x, z: o.z, i, c });
     const near = (a, p, n) => a.slice().sort((x, y) => dist(x, p) - dist(y, p)).slice(0, n);
-    if (s.mission.t !== 'survive') near(s.targets(), s.dave, 2).forEach((o) => D(o, o.hp ? (o.weak ? ITEMS[o.weak].de : '⚔️') : '⭐'));
+    if (s.mission.t !== 'survive') near(s.targets(), s.dave, 2).forEach((o) => { D(o, o.hp ? (o.weak ? ITEMS[o.weak].de : '⚔️') : '⭐'); if (o.hp && !o.boss) l[l.length - 1].p = o.hp / o.max; });
     if (s.m.padsFor === 'D') s.pads.forEach((p) => D(p, DWD.PAD_SYM[p.n]));
     if (s.m.padsFor === 'R') s.pads.forEach((p) => R(p, DWD.PAD_SYM[p.n]));
     s.noisy.filter((n) => n.on).forEach((n) => R(n, '🔔', 1));
-    s.vases.filter((v) => !v.broken && v.wob > 0.3).forEach((v) => R(v, '⚠️', 1));
+    s.vases.filter((v) => !v.broken && v.wob > 0.3).forEach((v) => { R(v, '⚠️', 1); l[l.length - 1].p = v.wob; });
     s.guards.filter((q) => q.talk <= 0 && dist(q, s.dave) < 7).forEach((q) => R(q, '👮', q.sees));
     if (dist(s.dave, s.mate) > 5 || s.m.rt === s.dave) R(s.dave, '😴');
     if (s.m.rt && s.m.rt !== s.dave && !['phone', 'vase'].includes(s.m.step)) R(s.m.rt, '⭐');
@@ -408,7 +497,7 @@
       const o = l[k]; n.hidden = !o; if (!o) return;
       const p = view.project(o.side, o.x, 1.7, o.z), { x: lo, w } = view.rect(o.side), sz = n.offsetWidth || 40;
       const x = Math.max(lo + 12, Math.min(lo + w - sz - 12, p.x - sz / 2)), y = Math.max(130, Math.min(innerHeight - 110, p.y - sz));
-      setTxt(n, o.i); n.className = o.c ? 'mark real2' : 'mark'; n.style.transform = `translate(${x}px,${y}px)`;
+      setTxt(n, o.i); n.className = o.c ? 'mark real2' : 'mark'; n.style.transform = `translate(${x}px,${y}px)`; if (o.p === undefined) n.style.removeProperty('--p'); else n.style.setProperty('--p', Math.round(Math.max(0, o.p) * 100) + '%');
     });
   }
 
