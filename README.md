@@ -11,10 +11,12 @@ Kooperacja 3D dla dwóch graczy, na jednym ekranie albo przez internet. Jeden wi
 | Gracz 1 (oraz solo i internet) | WASD ruch, mysz kamera | lewy klik lub F | prawy klik lub G |
 | Gracz 2 | strzałki (obrót na boki), `,` `.` krok w bok | Enter (weź / daj) | / lub L (użyj, rzuć, śpiewaj) |
 
-Pady: lewa gałka ruch, prawa rozglądanie, A lub RT, X lub LT, Start. Esc = pauza. Przy jednym ekranie mysz ma domyślnie gracz WASD; w menu wyboru nocy można ją oddać graczowi ze strzałkami albo wyłączyć (wtedy A/D obraca).
+Pady: lewa gałka ruch, prawa rozglądanie, A lub RT, X lub LT, Start. Esc = pauza, M = wyciszenie. Przy jednym ekranie mysz ma domyślnie gracz WASD; w menu wyboru nocy można ją oddać graczowi ze strzałkami albo wyłączyć (wtedy A/D obraca).
 
 ## Kod
 - `js/sim.js` – cała logika, bez grafiki
+- `js/dream.js` – wygląd świata snu: tekstury, mury, lawa, niebo; motyw nocy wybiera `dream.theme`
+- Miejsca broni losuje `scatter()` w `js/sim.js` co misję (poza samouczkiem), zawsze w zasięgu współlokatora
 - `js/nights.js` – mapy, misje i teksty; tu dodaje się nowe noce
 - `js/models.js`, `js/view.js` – modele i rysowanie obu światów
 - `js/audio.js`, `js/main.js` – dźwięk, sterowanie, HUD, menu, zapis

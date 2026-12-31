@@ -42,6 +42,51 @@ assert(!bad, 'niedostępne pola');
   }
 }
 
+{ // rytm: jest margines błędu, za wczesne kliknięcie nie psuje próby, a samo stanie nie zalicza
+  const none = { x: 0, z: 0 }, hit = { x: 0, z: 0, a: true, aP: true };
+  const run = (tD, tR) => {
+    const s = new Sim(NIGHTS[1], { level: 2 }), k = NIGHTS[1].missions.findIndex((q) => q.t === 'sync'), dt = 1 / 60;
+    s.startMission(k); s.lego = []; for (const e of [s.dave, s.mate]) Object.assign(e, { x: s.m.at.x, z: s.m.at.z });
+    const at = (l, c) => l.some((t) => c < t && c + dt >= t);
+    for (let t = 0; t < 180; t++) { const c = s.m.clock; s.tick(dt, at(tD, c) ? hit : none, at(tR, c) ? hit : none); if (s.m.res) break; }
+    return s.m.res;
+  };
+  assert.deepStrictEqual([run([2.2], [2.25]), run([1.85], [2.75]), run([0.5, 2.2], [2.2]), run([2.2], []), run([], []), run([0.5], [2.2])], ['super', 'ok', 'super', 'R', 'both', 'D'], 'rytm');
+}
+
+{ // każde zajęcie współlokatora da się wykonać, a zaniedbane robi hałas; w walce zdejmuje pancerz
+  const still = { x: 0, z: 0 }, dt = 1 / 60;
+  for (const t of ['hold', 'ask', 'panel', 'run', 'cable']) for (const work of [true, false]) {
+    const s = new Sim(NIGHTS[0], { level: 2, seed: 5 }), R = new Bot('R'), ev = [];
+    s.noisy = []; s.animals = []; s.lego = []; while (!s.newJob(t, false));
+    for (let k = 0; k < 1700 && s.job; k++) { const i = { x: 0, z: 0 }; if (work) R.job(s, i, dt); s.tick(dt, still, i); ev.push(...s.events.splice(0).map((e) => e.type)); }
+    assert(ev.includes(work ? 'jobDone' : 'jobFail'), `zajęcie ${t}, ${work ? 'praca' : 'bezczynność'}`);
+  }
+  for (const t of ['cable', 'panel', 'catch']) {
+    const s = new Sim(NIGHTS[0], { level: 1, seed: 5 }), R = new Bot('R'); s.startMission(6); s.noisy = []; s.animals = []; s.lego = [];
+    const near = s.floors.find((f) => { const l = DWD.dist(f, s.m.b); return l > 3 && l < 4 && s.los(f, s.m.b); }); Object.assign(s.dave, near); Object.assign(s.mate, near);
+    while (!s.newJob(t, true)); let k = 0;
+    for (; k < 780 && s.m.b.shield; k++) { const i = { x: 0, z: 0 }; if (s.job) R.job(s, i, dt); s.noise = 0; s.tick(dt, still, i); }
+    assert(!s.m.b.shield && k < 779 && s.m.left > 5, `boss: ${t} nie zdjęło pancerza`);
+  }
+}
+
+{ // bronie: za każdym razem gdzie indziej, zawsze osiągalne bez desek; w samouczku na stałe
+  NIGHTS.forEach((n, i) => {
+    const at = [1, 2, 3, 4].map((seed) => { const s = new Sim(n, { level: i + 1, seed }), w = s.items.filter((q) => !ITEMS[q.kind].tool); assert.strictEqual(w.length, n.items.length); for (const q of w) assert(s.path(s.mate, q, 'mate'), `noc ${i + 1}: ${q.kind} nieosiągalne`); return w.map((q) => [q.x, q.z]).join(); });
+    assert(new Set(at).size > 2, 'bronie leżą w tych samych miejscach');
+  });
+  NIGHTS.forEach((n, i) => { for (let seed = 1; seed < 9; seed++) for (let k = 0; k < n.missions.length; k++) { const s = new Sim(n, { level: i + 1, seed }); s.startMission(k); const tile = s.tile, at = new Set(s.mons.map((b) => s.key(b.x, b.z))); s.tile = function (x, z) { return at.has(this.key(x, z)) ? '#' : tile.call(this, x, z); }; for (const q of s.items) if (!ITEMS[q.kind].tool) assert(s.path(s.mate, q, 'mate'), `noc ${i + 1} misja ${k + 1}: ${q.kind} za przeciwnikiem`); s.tile = tile; for (const q of s.items) if (!ITEMS[q.kind].tool) assert(s.mons.every((b) => Math.hypot(b.x - q.x, b.z - q.z) >= 2), 'broń pod bossem'); } });
+  const t = [1, 2].map((seed) => JSON.stringify(new Sim(DWD.TUTORIAL, { seed }).items)); assert.strictEqual(t[0], t[1]);
+  for (let seed = 1; seed < 30; seed++) { const s = new Sim(NIGHTS[3], { level: 4, seed }); s.startMission(5); const l = s.m.list; assert.deepStrictEqual([...l].sort(), [...NIGHTS[3].missions[5].list].sort()); assert(l.every((k, j) => k !== l[j - 1]), 'dwie takie same prośby pod rząd'); }
+}
+
+{ // półtorej sekundy kołysanki daje głęboki sen, w którym hałas liczy się w połowie
+  const s = new Sim(NIGHTS[0], { level: 1 }); s.noise = 60; s.items = []; s.animals = []; s.noisy = []; Object.assign(s.mate, { x: s.dave.x, z: s.dave.z });
+  for (let k = 0; k < 100; k++) s.tick(1 / 60, { x: 0, z: 0 }, { x: 0, z: 0, b: true });
+  assert(s.deep > 13 && s.noise < 45, 'kołysanka'); const a = s.noise; s.addNoise(10, s.dave, ''); const half = s.noise - a; s.deep = 0; s.addNoise(10, s.dave, ''); assert(Math.abs(s.noise - a - half * 3) < 1e-9, 'głęboki sen');
+}
+
 const only = process.argv[2] ? [+process.argv[2] - 1] : NIGHTS.map((_, i) => i);
 const seeds = +process.argv[3] || 3;
 let sum = 0, failed = 0;

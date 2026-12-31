@@ -52,7 +52,7 @@
       if (!this.goto(s, i, m.at, this.who === 'D' ? 1.2 : 1.5, dt) && !m.ready) return true;
       i.x = i.z = 0;
       if (!m.ready) return true;
-      if (t === 'sync') { if (Math.abs(m.clock - 1.7) < 0.02 + dt) i.a = i.aP = true; }
+      if (t === 'sync') { if (m.clock > m.per && m.hit[this.who] === null) i.a = i.aP = true; }
       else {
         const st = m.steps[m.i];
         this.wait = this.lastStep === m.i ? this.wait - dt : 0.7; this.lastStep = m.i;
@@ -84,7 +84,8 @@
       if (m.step === 'dodge') i.bP = true;
       if (m.need) return;
       const w = DWD.ITEMS[d.weapon];
-      const tg = s.targets().filter((q) => !q.weak || q.weak === d.weapon).sort((a, b) => dist(a, d) - dist(b, d))[0];
+      const far = (q) => dist(q, d) - (q === this.tg ? 1.5 : 0); // trzyma się wybranego celu, inaczej drepcze między dwoma równie bliskimi
+      const tg = this.tg = s.targets().filter((q) => !q.weak || q.weak === d.weapon).sort((a, b) => far(a) - far(b))[0];
       if (!tg) return;
       if (tg.hp) {
         const reach = (w.shot ? (w.shot === 'fire' ? 2.6 : 4) : w.range) + tg.r - 0.45;
@@ -108,6 +109,10 @@
           const q = s.path(r, p, 'mate');
           if (q && q.length < bl) { bl = q.length; best = p; }
         }
+        if (!best) { // sam jest odcięty: najpierw most dla siebie
+          const gap = (s.path(r, w, 'dave') || []).find((q) => s.isGap(q.x, q.z));
+          if (gap && s.key(gap.x, gap.z) !== s.key(w.x, w.z)) return this.bridge(s, i, gap, dt);
+        }
         if (best && this.goto(s, i, best, 0.25, dt)) {
           const dx = w.x - r.x, dz = w.z - r.z;
           i.x = dx; i.z = dz;
@@ -130,6 +135,18 @@
         }
       }
     }
+    job(s, i, dt) {
+      const j = s.job, r = s.mate;
+      if (j.t === 'cable') { if (this.goto(s, i, j.opts.find((o) => o.c === j.c), 0.8, dt)) this.tap(i, 'b', dt); return; }
+      if (j.t === 'catch') {
+        if (j.k >= j.n) { if (this.goto(s, i, s.m.b, 6, dt)) this.tap(i, 'b', dt); return; }
+        const d = s.dave, b = s.m.b, l = dist(b, d) || 1; this.goto(s, i, { x: d.x + ((b.x - d.x) / l) * 0.9, z: d.z + ((b.z - d.z) / l) * 0.9 }, 0.2, dt); return; // między bossem a Dave'em
+      }
+      if (!this.goto(s, i, j, j.t === 'run' ? 0.3 : j.boss ? 1.7 : 1.2, dt)) return;
+      if (j.t === 'hold') i.b = true;
+      else if (j.t === 'ask') this.tap(i, j.good ? 'a' : 'b', dt);
+      else if (j.t === 'panel' && j.on && j.flip < 0.7) this.tap(i, 'b', dt);
+    }
     fetch(s, i, it, dt) {
       const r = s.mate;
       if (!s.path(r, it, 'mate')) { // rzecz za dziurą: najpierw most dla siebie
@@ -137,7 +154,7 @@
         if (gap && (!r.hold || r.hold.kind === 'plank')) return this.bridge(s, i, gap, dt);
       }
       if (r.hold) { this.tap(i, 'a', dt); return; }
-      if (this.goto(s, i, it, 1.1, dt)) this.tap(i, 'a', dt);
+      if (this.goto(s, i, it, 1.2, dt)) this.tap(i, 'a', dt);
     }
     mate(s, i, dt) {
       const r = s.mate, d = s.dave, m = s.m;
@@ -152,7 +169,10 @@
         if (this.path || dist(r, d) < 1.7) return;
       }
       const seen = s.guards.find((q) => q.talk <= 1 && dist(q, d) < 6);
-      if (seen && s.path(r, seen, 'mate')) { if (this.goto(s, i, seen, 1.8, dt)) this.tap(i, 'b', dt); return; }
+      if (seen && !(m.need && s.items.some((q) => q.kind === m.need && dist(q, r) < 4)) && s.path(r, seen, 'mate')) { if (this.goto(s, i, seen, 1.8, dt)) this.tap(i, 'b', dt); return; }
+      if (s.job && !s.job.boss && s.job.t !== 'run') return this.job(s, i, dt);
+      if (s.wants) { this.want = s.wants; this.wantT = 3; } else this.wantT -= dt; // Dave potrafi na chwilę zmienić zdanie, a bot nie biega wtedy w kółko
+      if (this.wantT > 0 && !this.want.gate && s.isGap(this.want.x, this.want.z)) return this.bridge(s, i, this.want, dt);
       if (s.wants) return this.bridge(s, i, s.wants, dt);
       if (m.need) {
         if (r.hold && r.hold.kind === m.need) { if (this.goto(s, i, d, 1.3, dt)) this.tap(i, 'a', dt); return; }
@@ -165,6 +185,8 @@
         return;
       }
       if (m.go && m.rt) { this.goto(s, i, m.rt, m.go, dt); return; }
+      if (s.job) return this.job(s, i, dt);
+      if (m.b && !m.b.shield && !r.hold && s.noise < 45) { if (this.goto(s, i, m.b, 1.7, dt)) i.b = true; return; }
       const mon = s.mons.filter((q) => !q.flee).sort((a, b) => dist(a, d) - dist(b, d))[0];
       if (mon && !s.muffled(mon)) {
         if (r.hold && r.hold.kind === 'pillow') { if (this.goto(s, i, mon, 1.5, dt)) this.tap(i, 'a', dt); return; }

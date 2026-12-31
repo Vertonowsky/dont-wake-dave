@@ -1,7 +1,7 @@
 // Gra przez internet. Oba komputery liczą tę samą symulację krok po kroku i wymieniają tylko sterowanie (lockstep).
 (function (g) {
   const DWD = (g.DWD = g.DWD || {});
-  const VERSION = 1, PREFIX = 'dont-wake-dave-';
+  const VERSION = 3, PREFIX = 'dont-wake-dave-';
 
   // jedyne pola, które wolno przyjąć od drugiej strony; obie strony grają dokładnie na tym samym obiekcie
   const num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);

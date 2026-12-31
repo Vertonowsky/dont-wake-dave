@@ -12,7 +12,7 @@
     outro: 'To już wszystko. W prawdziwych nocach dzieje się to samo, tylko naraz. Najważniejsze: mówcie do siebie. Dave mówi, czego chce, a współlokator wie, co to jest naprawdę.',
     noisy: 'phone', animal: 'cat',
     real: { floor: ['#6b4f3f', '#75574a'], wall: '#8f8478', bg: '#141a2e' },
-    dream: { floor: ['#7fb069', '#8cbd74'], wall: '#8d86a8', bg: '#ff9ec7', lava: '#ff5a1f' },
+    dream: { theme: 'castle', floor: ['#7fb069', '#8cbd74'], wall: '#8d86a8', bg: '#ff9ec7', lava: '#ff5a1f' },
     decor: { T: ['bed', 'rock'], S: ['sofa', 'bush'], C: ['counter', 'tower'] },
     items: ['banana'],
     map: [
@@ -49,7 +49,7 @@
       outro: 'Dave śpi. Lodówka ma wgniecenie w kształcie kapcia. Zostawiasz karteczkę „to nie ja”.',
       animalSound: 'MIAU!', animal: 'cat', noisy: 'phone', noisyName: 'Telefon',
       real: { floor: ['#6b4f3f', '#75574a'], wall: '#8f8478', bg: '#141a2e' },
-      dream: { floor: ['#7fb069', '#8cbd74'], wall: '#8d86a8', bg: '#ff9ec7', lava: '#ff5a1f' },
+      dream: { theme: 'castle', floor: ['#7fb069', '#8cbd74'], wall: '#8d86a8', bg: '#ff9ec7', lava: '#ff5a1f' },
       decor: { T: ['bed', 'rock'], S: ['sofa', 'bush'], C: ['counter', 'tower'] },
       items: ['banana', 'pan'],
       map: [
@@ -86,7 +86,7 @@
       outro: 'Pani Halina uważa, że Dave jest „bardzo dobrze wychowany”. Zaprosiła go na rosół. Ciebie nie.',
       animalSound: 'HAU!', animal: 'dog', noisy: 'phone', noisyName: 'Domofon',
       real: { floor: ['#7d7f86', '#868891'], wall: '#a8b59a', bg: '#101820' },
-      dream: { floor: ['#6a5d9e', '#7467aa'], wall: '#3e346b', bg: '#4b2f8f', lava: '#b14cff' },
+      dream: { theme: 'crypt', floor: ['#6a5d9e', '#7467aa'], wall: '#3e346b', bg: '#4b2f8f', lava: '#b14cff' },
       decor: { T: ['bed', 'bones'], S: ['shelf', 'crystal'], C: ['sofa', 'rock'] },
       items: ['banana', 'duster', 'pan'],
       map: [
@@ -124,7 +124,7 @@
       outro: 'Prezes ROD „Malinka” dostał list od „Króla Dawida Śpiącego”. List jest napisany szminką na dyni.',
       animalSound: 'KWA!', animal: 'goose', noisy: 'radio', noisyName: 'Radio pana Mietka',
       real: { floor: ['#3f5c3a', '#486842'], wall: '#6b5b43', bg: '#0d1d24' },
-      dream: { floor: ['#b0d957', '#bde368'], wall: '#4f9e63', bg: '#7fd8e8', lava: '#25c0ff' },
+      dream: { theme: 'forest', floor: ['#b0d957', '#bde368'], wall: '#4f9e63', bg: '#7fd8e8', lava: '#25c0ff' },
       decor: { T: ['tree', 'mushroom'], S: ['bush', 'bush'], C: ['crate', 'rock'] },
       items: ['baguette', 'umbrella', 'banana'],
       map: [
@@ -162,7 +162,7 @@
       outro: 'Zenon pokazał ci zdjęcia wnuków. Wszystkich. Dave ukradł jeden ogórek i zostawił napiwek.',
       animalSound: 'PIP PIP!', animal: 'rat', noisy: 'radio', noisyName: 'Głośnik z promocją',
       real: { floor: ['#a9b0b5', '#b3babf'], wall: '#5a7fa0', bg: '#0f1626' },
-      dream: { floor: ['#d9b45b', '#e3c06a'], wall: '#b4692f', bg: '#ffb347', lava: '#ff3f6e' },
+      dream: { theme: 'bazaar', floor: ['#d9b45b', '#e3c06a'], wall: '#b4692f', bg: '#ffb347', lava: '#ff3f6e' },
       decor: { T: ['crate', 'chest'], S: ['shelf', 'column'], C: ['checkout', 'altar'] },
       items: ['fish', 'baguette', 'banana', 'pan'],
       map: [
@@ -200,7 +200,7 @@
       outro: 'Ratownik obudził się o 6:00 i zobaczył pianę, kaczkę i napis „TU BYŁ KRÓL”.',
       animalSound: 'KWAK!', animal: 'goose', noisy: 'siren', noisyName: 'Syrena basenowa',
       real: { floor: ['#9cc4c9', '#a8d0d5'], wall: '#4d8a99', bg: '#0b1f2b' },
-      dream: { floor: ['#e8d5a3', '#f0deb0'], wall: '#d96f5a', bg: '#2a5fd0', lava: '#12205e' },
+      dream: { theme: 'reef', floor: ['#e8d5a3', '#f0deb0'], wall: '#d96f5a', bg: '#2a5fd0', lava: '#12205e' },
       decor: { T: ['bench', 'chest'], S: ['shelf', 'crystal'], C: ['crate', 'rock'] },
       items: ['dryer', 'paper', 'umbrella'],
       map: [
@@ -238,7 +238,7 @@
       outro: 'Szkielet dinozaura ma teraz nocną czapkę. Kustosz twierdzi, że „zawsze taką miał”.',
       animalSound: 'UHU!', animal: 'cat', noisy: 'phone', noisyName: 'Audioprzewodnik',
       real: { floor: ['#5d4636', '#664e3d'], wall: '#7a2f3a', bg: '#150f1a' },
-      dream: { floor: ['#c98f4e', '#d39a59'], wall: '#7d5a2b', bg: '#e8793a', lava: '#ffe14f' },
+      dream: { theme: 'tomb', floor: ['#c98f4e', '#d39a59'], wall: '#7d5a2b', bg: '#e8793a', lava: '#ffe14f' },
       decor: { T: ['bench', 'altar'], S: ['shelf', 'column'], C: ['crate', 'chest'], O: ['statue', 'statueGold'] },
       items: ['duster', 'umbrella', 'paper', 'fish'],
       map: [
@@ -277,7 +277,7 @@
       outro: 'Kierownik budowy zauważył, że w nocy ktoś zrobił więcej niż ekipa przez tydzień.',
       animalSound: 'GRUCHU!', animal: 'pigeon', noisy: 'siren', noisyName: 'Alarm w koparce',
       real: { floor: ['#8a8577', '#949082'], wall: '#c98a2b', bg: '#0c1322' },
-      dream: { floor: ['#9fd8ff', '#afe0ff'], wall: '#e8f4ff', bg: '#5c7cff', lava: '#2b1d66' },
+      dream: { theme: 'sky', floor: ['#9fd8ff', '#afe0ff'], wall: '#e8f4ff', bg: '#5c7cff', lava: '#2b1d66' },
       decor: { T: ['barrel', 'crystal'], S: ['shelf', 'column'], C: ['crate', 'cloud'] },
       items: ['pan', 'dryer', 'banana'],
       map: [
@@ -315,7 +315,7 @@
       outro: 'Czyjaś walizka poleciała do Oslo. W środku: poduszka, dorsz i twoja godność.',
       animalSound: 'HAU! (to pies służbowy)', animal: 'dog', noisy: 'radio', noisyName: 'Komunikat o opóźnieniu',
       real: { floor: ['#74808f', '#7e8a99'], wall: '#39506b', bg: '#0c1526' },
-      dream: { floor: ['#b48be0', '#bf98e8'], wall: '#5a3fa0', bg: '#ff8fa3', lava: '#38e0c8' },
+      dream: { theme: 'time', floor: ['#b48be0', '#bf98e8'], wall: '#5a3fa0', bg: '#ff8fa3', lava: '#38e0c8' },
       decor: { T: ['bench', 'mushroom'], S: ['shelf', 'column'], C: ['luggage', 'chest'] },
       items: ['baguette', 'umbrella', 'fish', 'paper'],
       map: [
@@ -354,7 +354,7 @@
       outro: 'Dave dostał awans. Ty dostałeś mandat za parkowanie.',
       animalSound: 'BZZZ! (dron z pocztą)', animal: 'rat', noisy: 'printer', noisyName: 'Drukarka',
       real: { floor: ['#56606e', '#5e6977'], wall: '#8a97a8', bg: '#0b1119' },
-      dream: { floor: ['#8a2f2f', '#963838'], wall: '#3a1420', bg: '#5a0f1e', lava: '#ff8a00' },
+      dream: { theme: 'hell', floor: ['#8a2f2f', '#963838'], wall: '#3a1420', bg: '#5a0f1e', lava: '#ff8a00' },
       decor: { T: ['desk', 'altar'], S: ['shelf', 'bones'], C: ['crate', 'chest'] },
       items: ['paper', 'dryer', 'banana', 'duster'],
       map: [
@@ -392,7 +392,7 @@
       outro: 'Dave otworzył oczy, spojrzał na salę i powiedział: „Ale miałem sen… ty też tam byłeś. Byłeś kurczakiem”.',
       animalSound: 'WUJEK KRZYCZY „GORZKO!”', animal: 'uncle', noisy: 'radio', noisyName: 'Disco polo',
       real: { floor: ['#a88f6a', '#b39a75'], wall: '#d8c3b0', bg: '#1d1226' },
-      dream: { floor: ['#f3e3ff', '#e8d2fb'], wall: '#ffd24d', bg: '#ff6fb5', lava: '#7a3cff' },
+      dream: { theme: 'palace', floor: ['#f3e3ff', '#e8d2fb'], wall: '#ffd24d', bg: '#ff6fb5', lava: '#7a3cff' },
       decor: { T: ['bench', 'altar'], S: ['shelf', 'column'], C: ['crate', 'chest'], O: ['weddingTable', 'crystal'] },
       items: ['baguette', 'duster', 'pan', 'fish'],
       map: [

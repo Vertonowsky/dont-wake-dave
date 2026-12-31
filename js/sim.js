@@ -27,6 +27,20 @@
   const hypot = (a, b) => Math.sqrt(a * a + b * b), sin = (v) => Math.fround(Math.sin(v)), cos = (v) => Math.fround(Math.cos(v)), atan2 = (a, b) => Math.fround(Math.atan2(a, b));
   const DS = 3.3, RS = 4.2, RAD = 0.3;
   const dist = (a, b) => hypot(a.x - b.x, a.z - b.z);
+  // Zajęcia współlokatora. W walce z bossem ich wykonanie zdejmuje pancerz (cable, panel, catch), poza nią to nocne wypadki.
+  DWD.JOBS = {
+    hold: { re: '🍽️', name: 'Stos talerzy się wali!', tip: 'Podejdź i trzymaj', sec: 18, fail: 'TALERZE!' },
+    panel: { re: '⚡', name: 'Bezpieczniki iskrzą!', tip: 'Naciskaj tylko na zielonym', sec: 20, fail: 'BUCH! KORKI!' },
+    ask: { re: '😠', name: 'Sąsiad się awanturuje!', tip: 'Podejdź i wybierz dobrą wymówkę', sec: 20, fail: 'SĄSIAD WALI W ŚCIANĘ!' },
+    run: { re: '🐹', name: 'Chomik uciekł!', tip: 'Dogoń go', sec: 24, fail: 'CHOMIK W GARNKACH!' },
+    cable: { re: '🔌', name: 'Trzy kable, jeden iskrzy!', tip: 'Zapytaj Dave’a o kolor', sec: 26, fail: 'ZWARCIE!' },
+    catch: { re: '🥛', name: 'Złap 3 pociski na klatę', tip: 'Zasłaniaj Dave’a, potem odrzuć' },
+  };
+  DWD.ASK = [ // [pytanie, dobra odpowiedź, zła]
+    ['„Co to za hałasy?!”', 'Film oglądamy', 'Dave bije smoka'], ['„Wie pan, która jest godzina?!”', 'Już ściszam', 'Pora na bossa'], ['„Kto tam tak tupie?”', 'Kot. Duży kot', 'Czterysta goblinów'],
+    ['„Dzwonię na policję!”', 'Przyniosę ciasto', 'Pozdrowić ich'], ['„Wiercicie po nocy?!”', 'To blender, już koniec', 'Nie, to młot'], ['„Czemu on śpiewa o koronie?”', 'Ćwiczy do chóru', 'Bo jest królem'],
+  ];
+  const JOBS = DWD.JOBS, CHORES = ['hold', 'ask', 'panel', 'run', 'cable'], BOSSJOBS = ['cable', 'panel', 'catch'], NOJOBS = ['learn', 'boss', 'sync', 'dance'];
   const SOLID = new Set(['#', '_', 'T', 'S', 'C', 'O', 'V', 'N']);
 
   // „przód” i „w prawo” gracza patrzącego w kierunku yaw -> osie świata
@@ -40,7 +54,7 @@
       this.events = [];
       this.nid = 1;
       this.time = 0;
-      this.noise = 0; this.quiet = 0;
+      this.noise = 0; this.quiet = 0; this.deep = 0; // deep = ile jeszcze sekund głębokiego snu po kołysance
       this.wakes = 0; this.fails = 0; this.duckFound = false;
       this.discovered = new Set();
       this.state = 'play'; // play | wake | done
@@ -84,7 +98,7 @@
       this.guards = w.length ? [{ id: this.id(), ...w[0], fx: 0, fz: 1, way: 0, talk: 0, sees: false, vx: 0, vz: 0 }] : [];
       this.items = []; this.lego = []; this.crystals = []; this.mons = []; this.shots = []; this.zones = []; this.ghosts = []; this.pals = [];
       this.resetItems();
-      this.nextRing = 14;
+      this.nextRing = 14; this.job = null; this.nextJob = 12; this.bag = [];
     }
     resetItems() {
       const s = (c) => this.spots[c] || [];
@@ -94,6 +108,22 @@
       s('o').forEach((p) => add('pillow', p));
       s('p').forEach((p) => add('plank', p));
       this.dave.weapon = 'slipper'; this.mate.hold = null;
+    }
+    // Bronie leżą za każdym razem gdzie indziej, ale zawsze tam, dokąd współlokator dojdzie bez kładzenia desek. Samouczek ma stałe miejsca.
+    scatter() {
+      if (this.night === DWD.TUTORIAL) return;
+      const r = this.mate, list = this.items.filter((i) => !ITEMS[i.kind].tool && !i.fly);
+      const start = { x: Math.round(r.x), z: Math.round(r.z) }, seen = new Set([start, ...this.mons].map((p) => this.key(p.x, p.z))), all = [start]; // przeciwnik w drzwiach zamyka pokój, więc liczy się jak ściana
+      for (const p of all) for (const [dx, dz] of Object.values(DIRS)) {
+        const x = p.x + dx, z = p.z + dz, k = this.key(x, z);
+        if (!seen.has(k) && !this.solidFor(x, z, true)) { seen.add(k); all.push({ x, z }); }
+      }
+      const free = all.filter((p) => !/[1-4DRPWK~|]/.test(this.tile(p.x, p.z)) && !this.mons.some((m) => dist(m, p) < 2)); // pod bossem nic nie widać
+      if (free.length) for (const it of list) for (let k = 0; k < 30; k++) { // z każdą próbą zadowala się mniejszym odstępem
+        const p = this.pick(free), gap = Math.max(0.8, 6 - k * 0.2);
+        if (k < 29 && (dist(p, r) < 2 || this.items.some((o) => o !== it && dist(o, p) < (list.includes(o) ? gap : 0.8)))) continue;
+        it.x = p.x; it.z = p.z; break;
+      }
     }
     tile(x, z) { const r = this.grid[Math.round(z)]; return (r && r[Math.round(x)]) || '#'; }
     key(x, z) { return Math.round(x) + ',' + Math.round(z); }
@@ -142,13 +172,18 @@
     addNoise(n, p, txt, muff) {
       if (this.state !== 'play') return;
       if (muff && this.muffled(p)) { n *= 0.3; txt = 'puf'; }
-      n *= this.fails >= 3 ? 0.65 : 1; // po trzech pobudkach w tej samej misji Dave śpi mocniej
+      n *= 0.8 * (this.deep > 0 ? 0.5 : 1) * (this.fails >= 3 ? 0.65 : 1); // po trzech pobudkach w tej samej misji Dave śpi mocniej
       this.noise += n; this.quiet = 0;
       if (n >= 1) this.emit('noise', { n, x: p.x, z: p.z, txt });
       if (this.noise >= 100) this.wake();
     }
+    leak(perSec, dt) { this.noise += perSec * dt * (this.deep > 0 ? 0.5 : 1); this.quiet = 0; } // hałas ciągły
+    calm(n, p) { // każda pożyteczna rzecz współlokatora uspokaja Dave'a, nie tylko śpiew
+      if (this.noise >= 3) this.emit('calm', { n: Math.min(n, this.noise), x: p.x, z: p.z });
+      this.noise = Math.max(0, this.noise - n);
+    }
     wake() {
-      this.noise = 100; this.state = 'wake'; this.wakeT = 3.6; this.wakes++; this.fails++;
+      this.deep = 0; this.noise = 100; this.state = 'wake'; this.wakeT = 3.6; this.wakes++; this.fails++;
       this.emit('wake');
     }
 
@@ -163,11 +198,13 @@
       this.vases.forEach((v) => { v.wob = 0; v.broken = false; });
       this.noisy.forEach((n) => (n.on = false));
       this.nextRing = 12 + this.rnd() * 6;
+      this.job = null; this.nextJob = 7 + this.rnd() * 5; this.mate.zap = 0;
       this.guards.forEach((q) => (q.talk = 5));
       this.lego = [];
       const legos = Math.min(9, 2 + Math.floor(this.lvl * 0.7));
       for (let k = 0; k < legos; k++) this.lego.push({ id: this.id(), ...this.freeFloor(this.dave, 2.5) });
       MISSIONS[m.t].start(this, this.m, m);
+      this.scatter(); if (i) this.emit('scatter');
       this.emit('mission', { i });
     }
     restartMission() {
@@ -200,7 +237,7 @@
       }
       this.m.t += dt;
       const def = this.mission, frozen = !!this.m.freeze;
-      this.gateOpen = (this.spots.P || []).some((p) => dist(p, this.mate) < 0.7);
+      this.gateOpen = !!this.m.b || (this.spots.P || []).some((p) => dist(p, this.mate) < 0.7); // w walce z bossem współlokator ma co innego do roboty niż stać na płytce
       this.tickDave(dt, inD, frozen);
       this.tickMate(dt, inR, frozen);
       this.tickWorld(dt);
@@ -208,7 +245,8 @@
       if (MISSIONS[def.t].tick(this, this.m, def, dt, inD, inR)) return this.completeMission();
       if (this.state !== 'play') return;
       this.quiet += dt;
-      if (this.quiet > 1.2) this.noise = Math.max(0, this.noise - 3 * dt);
+      this.deep -= dt;
+      if (this.m.step !== 'lull') this.noise = Math.max(0, this.noise - (this.quiet > 1 ? 3.5 : 0.7) * dt);
     }
     walk(e, i, speed, dt) {
       const l = hypot(i.x, i.z), k = l > 1 ? 1 / l : 1;
@@ -276,7 +314,7 @@
       if (m.shield) this.emit('block', { x: m.x, z: m.z, txt: 'PANCERZ!' });
       else if (!ok) this.emit('block', { x: m.x, z: m.z, txt: 'ODPORNY!' });
       else { m.hp -= w.dmg; m.flash = 0.15; m.stun = 0.7; this.emit('hit', { x: m.x, z: m.z, boss: !!m.boss }); }
-      this.addNoise(w.noise, m, this.pick(['ŁUP!', 'BUM!', 'TRZASK!', 'DZYŃ!']), true);
+      this.addNoise(w.noise * (ok && !m.shield ? 1 : 0.4), m, this.pick(['ŁUP!', 'BUM!', 'TRZASK!', 'DZYŃ!']), true);
       if (m.hp <= 0 && !m.boss) { this.mons.splice(this.mons.indexOf(m), 1); this.emit('kill', { x: m.x, z: m.z }); }
     }
     killGhost(q, byDave) {
@@ -309,20 +347,24 @@
     }
     tickMate(dt, i, frozen) {
       const r = this.mate, d = this.dave;
-      this.walk(r, frozen ? { x: 0, z: 0, fx: i.fx, fz: i.fz } : i, RS * (r.hold && r.hold.kind === 'plank' ? 0.85 : 1) * (r.lull ? 0.4 : 1), dt);
+      r.zap -= dt;
+      this.walk(r, frozen || r.zap > 0 ? { x: 0, z: 0, fx: i.fx, fz: i.fz } : i, RS * (r.hold && r.hold.kind === 'plank' ? 0.85 : 1) * (r.lull ? 0.4 : 1), dt);
       this.belt(r, dt);
       this.move(r, r.vx * dt, r.vz * dt, true);
       for (const m of this.mons) this.pushOut(r, m, m.r + RAD);
       r.lull = false;
       if (frozen) return;
-      if (i.aP) this.grab();
+      this.tickJob(dt, i);
+      if (i.aP && !this.answer(true)) this.grab();
       if (i.bP && !this.interact() && r.hold) this.throwItem();
       if (i.b && !r.hold && dist(r, d) < 2.4 && !this.usable()) {
-        r.lull = true; this.noise = Math.max(0, this.noise - 9 * dt);
+        r.lull = true; this.noise = Math.max(0, this.noise - 13 * dt);
+        r.sung = (r.sung || 0) + dt; if (r.sung > 1.5) { if (this.deep <= 0) this.emit('deep', { x: d.x, z: d.z }); this.deep = 14; } // krótka kołysanka wystarcza na dłużej
         if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) this.emit('lull', { x: r.x, z: r.z });
       }
-      for (const l of [...this.lego]) if (dist(l, r) < 0.6) { this.lego.splice(this.lego.indexOf(l), 1); this.emit('pickup', { x: l.x, z: l.z, txt: 'sprzątnięte' }); }
-      for (const q of [...this.ghosts]) if (dist(q, r) < 0.75) this.killGhost(q, false);
+      if (!r.lull) r.sung = 0;
+      for (const l of [...this.lego]) if (dist(l, r) < 0.6) { this.calm(3, l); this.lego.splice(this.lego.indexOf(l), 1); this.emit('pickup', { x: l.x, z: l.z, txt: 'sprzątnięte' }); }
+      for (const q of [...this.ghosts]) if (dist(q, r) < 0.75) { this.killGhost(q, false); this.caught(); }
       for (const k of [...this.ducks]) if (dist(k, r) < 0.7) { this.ducks.splice(this.ducks.indexOf(k), 1); this.duckFound = true; this.emit('duck', { x: k.x, z: k.z }); }
     }
     bridgeAhead() { // most przed współlokatorem, który można podnieść
@@ -349,7 +391,7 @@
           if (old !== 'slipper') this.items.push({ id: this.id(), kind: old, x: r.x, z: r.z, y: 0, fly: null });
           const isNew = !this.discovered.has(it.kind);
           this.discovered.add(it.kind);
-          this.emit('give', { kind: it.kind, isNew, x: d.x, z: d.z });
+          this.calm(5, d); this.emit('give', { kind: it.kind, isNew, x: d.x, z: d.z });
           return;
         }
         if (it.kind === 'plank') {
@@ -388,20 +430,104 @@
       const ring = near(this.noisy.filter((n) => n.on), 1.6);
       if (ring) return { t: 'ring', o: ring, txt: 'Ucisz' };
       if (this.m.padsFor === 'R') { const p = near(this.pads, 1.1); if (p) return { t: 'pad', o: p, txt: 'Przełącz' }; }
+      const jb = this.jobNear(); if (jb) return jb;
       const gd = near(this.guards.filter((q) => q.talk <= 0), 2.2);
       if (gd) return { t: 'guard', o: gd, txt: 'Zagadaj' };
       const an = near(this.animals.filter((q) => q.calm <= 0), 1.5);
       if (an) return { t: 'pet', o: an, txt: 'Pogłaszcz' };
+      const b = this.m.b;
+      if (b && !b.shield && !r.hold && dist(b, r) < 2) return { t: 'grip', o: b, txt: 'Trzymaj go!' };
       return null;
     }
     interact() {
       const u = this.usable();
       if (!u) return false;
-      if (u.t === 'ring') { u.o.on = false; this.emit('silence', u.o); }
+      if (u.t === 'ring') { u.o.on = false; this.calm(7, u.o); this.emit('silence', u.o); }
       if (u.t === 'pad') MISSIONS.simon.press(this, this.m, this.mission, u.o);
-      if (u.t === 'guard') { u.o.talk = 8; u.o.sees = false; this.emit('talk', u.o); }
-      if (u.t === 'pet') { u.o.calm = 18; this.emit('pet', u.o); }
+      if (u.t === 'guard') { this.calm(4, u.o); u.o.talk = 8; u.o.sees = false; this.emit('talk', u.o); }
+      if (u.t === 'job') this.pressJob(u.o);
+      if (u.t === 'pet') { this.calm(5, u.o); u.o.calm = 18; this.emit('pet', u.o); }
       return true;
+    }
+
+    // ---------- zajęcia współlokatora ----------
+    jobSpot(min, not = []) { // wolne pole, do którego współlokator ma teraz niedaleką drogę
+      for (let k = 0; k < 14; k++) {
+        const p = this.freeFloor(this.mate, min), q = !not.some((o) => dist(o, p) < 1.6) && !(this.m.b && dist(this.m.b, p) < 2.4) && this.path(this.mate, p, 'mate');
+        if (q && q.length && q.length < 26) return p;
+      }
+      return null;
+    }
+    newJob(t, boss) {
+      const j = { id: this.id(), t, boss, k: 0, n: { hold: 2, ask: 1, run: 1, cable: 1, panel: boss ? 4 : 3, catch: 3 }[t], left: boss ? 99 : JOBS[t].sec, max: JOBS[t].sec, on: false, flip: 0.8, vx: 0, vz: 0, x: 0, z: 0 };
+      if (t === 'cable') {
+        j.opts = [];
+        const skip = 1 + Math.floor(this.rnd() * 4);
+        for (const c of [1, 2, 3, 4].filter((n) => n !== skip)) { const p = this.jobSpot(2, j.opts); if (p) j.opts.push({ id: this.id(), c, ...p }); }
+        if (j.opts.length < 2) return false;
+        j.c = this.pick(j.opts).c; j.x = j.opts[0].x; j.z = j.opts[0].z;
+      } else if (boss) Object.assign(j, { x: this.m.b.x, z: this.m.b.z });
+      else { const p = this.jobSpot(3); if (!p) return false; Object.assign(j, p); }
+      if (t === 'ask') { j.q = Math.floor(this.rnd() * DWD.ASK.length); j.good = this.rnd() < 0.5; } // good = dobra odpowiedź jest pod pierwszym przyciskiem
+      this.job = j; this.emit('job', { t, boss, x: j.x, z: j.z });
+      return true;
+    }
+    jobNear() {
+      const j = this.job, r = this.mate; if (!j) return null;
+      const u = (o, txt) => ({ t: 'job', o, txt });
+      if (j.t === 'cable') { const o = j.opts.find((q) => dist(q, r) < 1.4); return o ? u(o, 'Wyrwij kabel ' + DWD.PAD_SYM[o.c]) : null; }
+      if (j.t === 'catch') return j.k >= j.n && dist(this.m.b, r) < 7 ? u(this.m.b, 'Odrzuć w niego!') : null;
+      if (j.t === 'run' || dist(j, r) > (j.boss ? 2.1 : 1.6)) return null;
+      return u(j, j.t === 'panel' ? (j.on ? 'TERAZ!' : 'Czekaj na zielone…') : j.t === 'hold' ? 'Trzymaj!' : DWD.ASK[j.q][j.good ? 2 : 1]);
+    }
+    answer(first) {
+      const j = this.job; if (!j || j.t !== 'ask' || !this.jobNear()) return false;
+      if (first === j.good) this.endJob();
+      else { this.emit('jobMiss', { t: j.t, x: j.x, z: j.z }); this.addNoise(9, j, 'COOO?!'); j.q = (j.q + 1) % DWD.ASK.length; j.good = this.rnd() < 0.5; }
+      return true;
+    }
+    pressJob(o) {
+      const j = this.job;
+      if (j.t === 'ask') this.answer(false);
+      if (j.t === 'catch') { const b = this.m.b, r = this.mate, l = dist(b, r) || 1; this.shots.push({ id: this.id(), mine: true, dud: true, kind: 'bad', x: r.x, z: r.z, vx: ((b.x - r.x) / l) * 11, vz: ((b.z - r.z) / l) * 11, ttl: l / 11 }); this.endJob(); }
+      if (j.t === 'cable') {
+        if (o.c === j.c) return this.endJob();
+        j.opts.splice(j.opts.indexOf(o), 1); this.mate.zap = 0.5; this.emit('jobMiss', { t: j.t, x: o.x, z: o.z }); this.addNoise(7, o, 'NIE TEN KABEL!');
+      }
+      if (j.t === 'panel') {
+        if (j.on) { j.on = false; j.flip = 0.45 + this.rnd() * 0.6; j.k++; this.emit('jobHit', { t: j.t, x: j.x, z: j.z, k: j.k }); if (j.k >= j.n) this.endJob(); }
+        else { j.k = Math.max(0, j.k - 1); this.mate.zap = 0.4; this.emit('jobMiss', { t: j.t, x: j.x, z: j.z }); this.addNoise(3, j, 'BZZT!'); }
+      }
+    }
+    caught() { const j = this.job; if (j && j.t === 'catch' && j.k < j.n && j.flip <= 0) { j.k++; j.flip = 0.6; /* jedna salwa to jeden punkt */ this.emit('jobHit', { t: j.t, x: this.mate.x, z: this.mate.z, k: j.k }); } }
+    endJob() {
+      const j = this.job, m = this.m; this.job = null;
+      this.calm(20, j); this.nextJob = Math.max(11, 20 - this.lvl) + this.rnd() * 6;
+      this.emit('jobDone', { t: j.t, boss: j.boss, x: j.x, z: j.z });
+      if (j.boss) { m.left = 0; m.stun = 6.5; m.b.rush = null; m.b.path = null; }
+    }
+    tickJob(dt, i) {
+      const r = this.mate; let j = this.job;
+      if (!j) {
+        const t = this.mission.t;
+        if (NOJOBS.includes(t) || this.m.padsFor === 'R' || (this.lvl === 1 && !this.missionIdx) || this.noisy.some((n) => n.on)) return;
+        this.nextJob -= dt; if (this.nextJob > 0) return;
+        if (!this.bag.length) this.bag = CHORES.slice();
+        this.nextJob = this.newJob(this.bag.splice(Math.floor(this.rnd() * this.bag.length), 1)[0], false) ? 20 : 3;
+        return;
+      }
+      j.left -= dt;
+      if (j.boss && j.t !== 'cable') { j.x = this.m.b.x; j.z = this.m.b.z; }
+      j.flip -= dt;
+      if (j.t === 'panel') { if (j.flip <= 0) { j.on = !j.on; j.flip = j.on ? 0.9 : 0.5 + this.rnd() * 0.7; if (j.on) this.emit('lamp', { x: j.x, z: j.z }); } }
+      if (j.t === 'hold') { j.k = Math.max(0, j.k + (i.b && dist(j, r) < 1.6 ? dt : -dt * 0.4)); if (j.k >= j.n) return this.endJob(); }
+      if (j.t === 'run') {
+        if (!j.path || !j.path.length) j.path = this.path(j, this.freeFloor(r, 5), 'guard') || [];
+        const p = j.path[0], l = p ? dist(j, p) : 0; j.vx = j.vz = 0;
+        if (p && l < 0.15) j.path.shift(); else if (p) { j.vx = ((p.x - j.x) / l) * 2.5; j.vz = ((p.z - j.z) / l) * 2.5; j.x += j.vx * dt; j.z += j.vz * dt; }
+        if (dist(j, r) < 0.85) return this.endJob();
+      }
+      if (j.left <= 0) { this.job = null; this.nextJob = 14; this.emit('jobFail', { t: j.t, x: j.x, z: j.z }); this.addNoise(16, j, JOBS[j.t].fail); }
     }
 
     tickWorld(dt) {
@@ -434,7 +560,7 @@
       }
       for (const n of this.noisy) if (n.on) {
         n.t += dt;
-        if (n.t > 1.5) this.noise += 5 * dt * (this.muffled(n) ? 0.3 : 1), (this.quiet = 0);
+        if (n.t > 1.5) this.leak(4 * (this.muffled(n) ? 0.3 : 1), dt);
         if (this.noise >= 100) return this.wake();
       }
       // zwierzak
@@ -444,18 +570,18 @@
         const l = dist(a, t), go = l > 0.4 && a.cd < 1.5 ? 1.75 : 0;
         a.vx = l > 0.01 ? ((t.x - a.x) / l) * go : 0; a.vz = l > 0.01 ? ((t.z - a.z) / l) * go : 0;
         this.move(a, a.vx * dt, a.vz * dt, true, 0.22);
-        if (a.calm <= 0 && a.cd <= 0 && dist(a, d) < 0.7) { a.cd = 5; this.emit('animal', a); this.addNoise(11, a, this.night.animalSound || 'MIAU!'); }
+        if (a.calm <= 0 && a.cd <= 0 && dist(a, d) < 0.7) { a.cd = 5; this.emit('animal', { x: a.x, z: a.z, animal: this.night.animal }); this.addNoise(11, a, this.night.animalSound || 'MIAU!'); }
       }
       if (!frozen) this.tickGuards(dt);
       this.tickMons(dt);
       for (const s of [...this.shots]) {
         s.x += s.vx * dt; s.z += s.vz * dt; s.ttl -= dt;
         let dead = s.ttl <= 0 || (SOLID.has(this.tile(s.x, s.z)) && this.tile(s.x, s.z) !== 'V');
-        if (s.mine) {
+        if (s.dud) { /* odrzucony jogurt: tylko widać, jak leci */ } else if (s.mine) {
           for (const m of [...this.mons]) if (!dead && dist(m, s) < m.r + 0.25) { this.hitMon(m, s.weapon); dead = true; }
           for (const q of [...this.ghosts]) if (!dead && dist(q, s) < 0.6) { this.killGhost(q, true); dead = true; }
         } else {
-          if (dist(s, r) < 0.55) { dead = true; this.emit('splat', { x: r.x, z: r.z, txt: this.pick(['Przyjąłem na klatę!', 'Mam cię, jogurcie!', 'To była czysta koszulka…']) }); }
+          if (dist(s, r) < (this.job && this.job.t === 'catch' ? 0.85 : 0.55)) { dead = true; this.calm(3, r); this.caught(); this.emit('splat', { x: r.x, z: r.z, txt: this.pick(['Przyjąłem na klatę!', 'Mam cię, jogurcie!', 'To była czysta koszulka…']) }); }
           else if (dist(s, d) < 0.5) {
             dead = true;
             const facing = -(s.vx * d.fx + s.vz * d.fz) / (hypot(s.vx, s.vz) || 1);
@@ -489,7 +615,7 @@
         const sees = l < 4.2 && c > 0.8 && this.los(q, d);
         if (sees && !q.sees) this.emit('spotted', { x: q.x, z: q.z });
         q.sees = sees;
-        if (sees) { this.noise += 13 * dt; this.quiet = 0; if (this.noise >= 100) return this.wake(); continue; }
+        if (sees) { this.leak(10, dt); if (this.noise >= 100) return this.wake(); continue; }
         const w = W[q.way % W.length];
         if (dist(q, w) < 0.3) { q.way++; q.path = null; continue; }
         if (!q.path || !q.path.length) q.path = this.path(q, w, 'guard') || [];
@@ -640,11 +766,20 @@
       targets: (s) => s.mons,
     },
     deliver: {
-      start(s, m, def) { m.i = 0; m.need = def.list[0]; },
+      start(s, m, def) { // kolejność próśb jest losowa, bez dwóch takich samych pod rząd
+        const left = def.list.slice(); m.i = 0; m.list = [];
+        while (left.length) {
+          const last = m.list[m.list.length - 1], n = {}; left.forEach((k) => (n[k] = (n[k] || 0) + 1));
+          const max = Math.max(...Object.values(n)), must = left.find((k) => n[k] === max && max * 2 > left.length && k !== last), ok = left.filter((k) => k !== last);
+          const k = must || (ok.length ? s.pick(ok) : left[0]); m.list.push(k); left.splice(left.indexOf(k), 1);
+        }
+        if (m.list[0] === s.dave.weapon && m.list.length > 1) m.list.reverse();
+        m.need = m.list[0];
+      },
       tick(s, m, def) {
-        if (s.dave.weapon === def.list[m.i]) { s.emit('crystal', s.dave); m.i++; }
-        m.need = def.list[m.i] || null;
-        return m.i >= def.list.length;
+        if (s.dave.weapon === m.list[m.i]) { s.emit('crystal', s.dave); m.i++; }
+        m.need = m.list[m.i] || null;
+        return m.i >= m.list.length;
       },
       prog: (s, m, def) => `${m.i}/${def.list.length}`,
       targets: () => [],
@@ -704,21 +839,31 @@
       targets: () => [],
     },
     sync: {
-      start(s, m, def) { m.at = pad(s, def.at); m.ok = 0; m.beat = 0; m.dP = m.rP = -9; m.clock = 0; },
+      start(s, m, def) { m.at = pad(s, def.at); m.ok = 0; m.per = 2.2; this.beat(m); },
+      beat(m) { m.clock = 0; m.show = 0; m.res = ''; m.hit = { D: null, R: null }; m.early = { D: 0, R: 0 }; },
+      // Liczy się kliknięcie od 0,4 s przed do 0,6 s po właściwej chwili (więcej po, bo przez internet kliknięcia dochodzą później).
+      // Za wczesne kliknięcie nic nie psuje, można poprawić.
       tick(s, m, def, dt, inD, inR) {
         m.ready = dist(m.at, s.dave) < 1.6 && dist(m.at, s.mate) < 1.9 && !s.noisy.some((n) => n.on); // dzwoni telefon? najpierw go uciszcie
         m.freeze = m.ready;
-        if (!m.ready) { m.clock = 0; return false; }
-        const per = 1.7, win = 0.32;
-        m.clock += dt; m.phase = m.clock / per;
-        if (inD.aP) { m.dP = m.clock; s.emit('tick'); }
-        if (inR.aP) { m.rP = m.clock; s.emit('tick'); }
-        if (m.clock >= per + win) {
-          if (Math.abs(m.dP - per) <= win && Math.abs(m.rP - per) <= win) { m.ok++; s.emit('padOk', m.at); }
-          else { s.addNoise(9, m.at, 'NIERÓWNO!'); s.emit('padBad', m.at); }
-          m.clock = win; m.dP = m.rP = -9;
+        if (!m.ready) { this.beat(m); return false; }
+        if (m.show > 0) { m.show -= dt; if (m.show > 0) return false; this.beat(m); return m.ok >= def.n; }
+        const was = m.clock; m.clock += dt;
+        for (const [at, n] of [[m.per - 1.2, 2], [m.per - 0.6, 1], [m.per, 0]]) if (was < at && m.clock >= at) s.emit('beat', { n });
+        for (const [w, i] of [['D', inD], ['R', inR]]) {
+          m.early[w] -= dt;
+          if (!(i.aP || i.bP) || m.hit[w] !== null) continue;
+          if (m.clock < m.per - 0.4) { m.early[w] = 0.7; s.emit('early', { who: w }); } else { m.hit[w] = m.clock - m.per; s.emit('press', { who: w }); }
         }
-        return m.ok >= def.n;
+        const { D, R } = m.hit;
+        if (D !== null && R !== null) {
+          m.ok++; m.show = 0.8; m.res = Math.abs(D) < 0.2 && Math.abs(R) < 0.2 ? 'super' : 'ok';
+          s.noise = Math.max(0, s.noise - (m.res === 'super' ? 10 : 3)); s.emit('padOk', { ...m.at, sync: m.res });
+        } else if (m.clock > m.per + 0.6) {
+          m.show = 1; m.res = D === null && R === null ? 'both' : D === null ? 'D' : 'R';
+          s.addNoise(5, m.at, 'NIERÓWNO!'); s.emit('padBad', m.at);
+        }
+        return false;
       },
       prog: (s, m, def) => `${m.ok}/${def.n}`,
       targets: (s, m) => [m.at],
@@ -755,19 +900,22 @@
       start(s, m, def) {
         const p = s.spots.X[0];
         m.b = s.spawnMon(p, { boss: true, r: 0.85, hp: def.hp, look: def.look, shield: true });
-        m.ph = s.bossPhase || 0; m.mode = 'atk'; m.left = 3; m.act = 1.5; m.k = 0; this.set(s, m, def);
+        m.ph = s.bossPhase || 0; m.mode = 'atk'; m.left = 14; m.act = 1.5; m.k = 0; m.j = s.lvl + m.ph; m.jobT = 1; this.set(s, m, def);
       },
       set(s, m, def) { const f = def.phases[m.ph]; s.bossPhase = m.ph; m.b.weak = f.weak || null; m.b.hp = m.b.max = def.hp; m.pat = f.pat; },
-      tick(s, m, def, dt) {
+      // Pancerz spada, gdy współlokator wykona zajęcie. Gdy mu nie idzie, spada sam, ale późno i na krótko.
+      tick(s, m, def, dt, inD, inR) {
         const b = m.b, d = s.dave;
         m.need = b.weak && b.weak !== d.weapon ? b.weak : null;
         if (b.hp <= 0) {
           m.ph++;
           if (m.ph >= def.phases.length) { s.mons = []; s.shots = []; s.zones = []; s.emit('bossDead', { x: b.x, z: b.z }); return true; }
-          this.set(s, m, def); m.mode = 'atk'; m.left = 5.5; m.act = 1.4; b.shield = true; b.vx = b.vz = 0;
+          this.set(s, m, def); m.mode = 'atk'; m.left = 14; m.act = 1.4; m.jobT = 1; b.shield = true; b.vx = b.vz = 0;
           s.emit('phase', { x: b.x, z: b.z, n: m.ph + 1 });
         }
-        m.left -= dt;
+        if (m.mode === 'atk' && !s.job && (m.jobT -= dt) <= 0) { m.jobT = 1; s.newJob(BOSSJOBS[m.j++ % BOSSJOBS.length], true); }
+        m.grip = !b.shield && !!inR.b && !s.mate.hold && dist(b, s.mate) < 2; // przytrzymany boss dłużej jest bezbronny
+        m.left -= dt * (m.grip ? 0.45 : 1);
         if (b.rush) this.rush(s, b, dt);
         else if (m.mode === 'atk' && dist(b, s.spots.X[0]) > 0.4) { // po szarży wraca na środek, żeby nie zakleszczyć Dave'a w rogu
           if (!b.path || !b.path.length) b.path = s.path(b, s.spots.X[0], 'guard') || [];
@@ -775,13 +923,13 @@
           if (l < 0.15) b.path.shift(); else { b.x += ((q.x - b.x) / l) * 1.8 * dt; b.z += ((q.z - b.z) / l) * 1.8 * dt; }
         }
         if (m.left <= 0 && !b.rush) {
-          if (m.mode === 'atk') { m.mode = 'dizzy'; m.left = 5; b.shield = false; s.emit('dizzy', { x: b.x, z: b.z }); }
-          else { m.mode = 'atk'; m.left = 5.5; m.act = 0.6; b.shield = true; }
+          if (m.mode === 'atk') { m.mode = 'dizzy'; m.left = m.stun || 3.5; m.stun = 0; s.job = null; b.shield = false; s.emit('dizzy', { x: b.x, z: b.z }); }
+          else { m.mode = 'atk'; m.left = 14; m.act = 0.6; m.jobT = 0.5; b.shield = true; }
         }
         if (m.mode === 'atk') {
           m.act -= dt;
           if (m.act <= 0) {
-            const p = m.pat[m.k++ % m.pat.length], a = atan2(d.z - b.z, d.x - b.x);
+            const p = s.job && s.job.t === 'catch' ? ['aim', 'ring'][m.k++ % 2] : m.pat[m.k++ % m.pat.length], a = atan2(d.z - b.z, d.x - b.x);
             m.act = { aim: 1.1, ring: 1.9, rain: 1.7, charge: 2.6, summon: 2.2 }[p];
             if (p === 'aim') for (const o of [-0.28, 0, 0.28]) s.shoot(b, a + o, 4);
             if (p === 'ring') { const o = s.rnd(); for (let i = 0; i < 10; i++) s.shoot(b, o + (i * Math.PI) / 5, 3); }

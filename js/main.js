@@ -1,6 +1,6 @@
 // Pętla gry, sterowanie, HUD i menu.
 (function (g) {
-  const DWD = g.DWD, { Sim, Bot, View, NIGHTS, ITEMS, audio, dist } = DWD;
+  const DWD = g.DWD, { Sim, Bot, View, NIGHTS, ITEMS, JOBS, audio, dist } = DWD;
   const $ = (q, e = document) => e.querySelector(q);
   const ui = $('#ui'), hud = $('#hud'), marks = $('#marks'), floats = $('#float');
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -30,6 +30,7 @@
   addEventListener('keydown', (e) => {
     audio.init();
     if (e.code === 'Escape') return onEscape();
+    if (e.code === 'KeyM' && e.target.tagName !== 'INPUT' && !e.repeat) { audio.muted = !audio.muted; audio.apply(); }
     if (mode === 'play' && !paused) { if (!e.repeat) pressed.add(e.code); down.add(e.code); e.preventDefault(); }
   });
   addEventListener('keyup', (e) => down.delete(e.code));
@@ -37,7 +38,8 @@
   addEventListener('pointerdown', (e) => {
     audio.init();
     if (mode !== 'play' || paused || mouseSet() < 0) return;
-    if (document.pointerLockElement || noLock) pressed.add('Mouse' + e.button), down.add('Mouse' + e.button); else lockMouse();
+    pressed.add('Mouse' + e.button); down.add('Mouse' + e.button); // kliknięcie liczy się też wtedy, gdy dopiero przejmuje mysz
+    if (!document.pointerLockElement && !noLock) lockMouse();
   });
   addEventListener('pointerup', (e) => down.delete('Mouse' + e.button));
   addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
@@ -147,8 +149,8 @@
   function help() {
     const d = keySet('D'), r = keySet('R');
     return `<div class="keys"><div><b>DAVE (lewy ekran, śni)</b>${keyLine(d, 'uderz', 'unik')}</div>
-      <div><b>WSPÓŁLOKATOR (prawy ekran, nie śpi)</b>${keyLine(r, 'weź / odłóż / daj Dave’owi', 'użyj, uspokój, rzuć. Z pustymi rękami przy Dave’ie: przytrzymaj, żeby śpiewać kołysankę')}</div></div>
-      <p>Hałas otwiera Dave’owi oczy. Poduszka obok celu tłumi uderzenia. Stań przy wazonie, żeby nie spadł. Klocki zbierasz, wchodząc na nie. <b>Dave widzi, jakiej broni potrzebuje, ale tylko współlokator widzi, czym ona naprawdę jest.</b></p><p>Pady (najwygodniejsze we dwóch): lewa gałka ruch, prawa rozglądanie, A lub RT = pierwszy przycisk, X lub LT = drugi, Start = pauza. Na mapce góra to kierunek, w który patrzysz.${split() ? '' : ' Strzałki, Enter i L też działają.'}</p>`;
+      <div><b>WSPÓŁLOKATOR (prawy ekran, nie śpi)</b>${keyLine(r, 'weź / odłóż / daj Dave’owi', 'użyj, uspokój, rzuć. Z pustymi rękami przy Dave’ie: przytrzymaj, żeby śpiewać kołysankę. Wystarczą dwie sekundy: potem Dave śpi głęboko przez 14 s. Uspokaja go też każda Twoja robota')}</div></div>
+      <p>Hałas otwiera Dave’owi oczy. Poduszka obok celu tłumi uderzenia. Stań przy wazonie, żeby nie spadł. Klocki zbierasz, wchodząc na nie. <b>Dave widzi, jakiej broni potrzebuje, ale tylko współlokator widzi, czym ona naprawdę jest.</b></p><p><b>Współlokator</b> dostaje w nocy nagłe zajęcia (sąsiad, talerze, bezpieczniki, chomik, kable), a w walce z bossem zdejmuje mu pancerz i przytrzymuje go, gdy Dave bije.</p><p>Pady (najwygodniejsze we dwóch): lewa gałka ruch, prawa rozglądanie, A lub RT = pierwszy przycisk, X lub LT = drugi, Start = pauza. Na mapce góra to kierunek, w który patrzysz.${split() ? '' : ' Strzałki, Enter i L też działają.'}</p>`;
   }
   function title() {
     if (net) { net.close(); net = null; }
@@ -245,7 +247,7 @@
     dialog(`<h2>Sennik</h2><p>Co Dave widzi, gdy podajesz mu różne rzeczy.</p><table><tr><th>Na jawie</th><th>We śnie</th></tr>${rows}</table>`, [['Wróć', title, 'main']]);
   }
   function options(back) {
-    const s = dialog(`<h2>Opcje</h2><label>Dźwięki <input type="range" min="0" max="1" step="0.05" id="oS" value="${save.sfx}"></label><label>Muzyka i chrapanie <input type="range" min="0" max="1" step="0.05" id="oM" value="${save.music}"></label><label>Czułość myszy <input type="range" min="0.3" max="2.5" step="0.1" id="oC" value="${save.sens}"></label><label><input type="checkbox" id="oK" ${save.shake ? 'checked' : ''}> Trzęsienie i kołysanie obrazu (wyłącz, jeśli Cię mdli)</label>`,
+    const s = dialog(`<h2>Opcje</h2><p>Klawisz <kbd>M</kbd> wycisza całą grę.</p><label>Dźwięki <input type="range" min="0" max="1" step="0.05" id="oS" value="${save.sfx}"></label><label>Muzyka <input type="range" min="0" max="1" step="0.05" id="oM" value="${save.music}"></label><label>Czułość myszy <input type="range" min="0.3" max="2.5" step="0.1" id="oC" value="${save.sens}"></label><label><input type="checkbox" id="oK" ${save.shake ? 'checked' : ''}> Trzęsienie i kołysanie obrazu (wyłącz, jeśli Cię mdli)</label>`,
       [['Gotowe', back, 'main'], ['Pełny ekran', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}))]]);
     $('#oS', s).oninput = (e) => { save.sfx = audio.vol.sfx = +e.target.value; audio.apply(); persist(); };
     $('#oM', s).oninput = (e) => { save.music = audio.vol.music = +e.target.value; audio.apply(); persist(); };
@@ -301,7 +303,7 @@
     'ŁUBUDU!': ['Upadek w przepaść! Poproś Kurczaka o most', 'Dave wpadł w dziurę. Połóż deskę'],
     'BZZZT! ALARM!': ['Parzy! Poproś Kurczaka, żeby zgasił płomienie', 'Alarm! Stań na zielonej płytce, to wyłącza lasery'],
     'NIE TEN!': ['Nie to pole. Kolejność zaczyna się od nowa', 'Nie to pole. Kolejność zaczyna się od nowa'],
-    'NIERÓWNO!': ['Nierówno! Wciśnijcie razem', 'Nierówno! Wciśnijcie razem'],
+    'NIERÓWNO!': ['', ''],
     'PO PALCACH!': ['Zły krok!', 'Zły krok!'],
     puf: ['', 'Poduszka stłumiła cios'],
   };
@@ -335,7 +337,10 @@
     if (t === 'pet') { b(['#ff9ec7', '#ff5fa8'], 10, 'r', -1); say('R', 'Zwierzak spokojny na 18 sekund', 'good'); }
     if (t === 'talk') { view.ring(e.x, e.z, '#8effa8', 1.4, 'r'); both('Oko patrzy gdzie indziej. Teraz!', 'Strażnik zagadany na 8 sekund', 'good'); }
     if (t === 'spotted') { flash('D', '#ff2a2a99'); view.ring(e.x, e.z, '#ff4a4a', 2); both('Zejdź z pola widzenia Oka!', 'Strażnik widzi Dave’a! Zagadaj go', 'bad'); }
-    if (t === 'lull') { view.burst(sim.mate.x, sim.mate.z, ['#cdb8ff', '#ffffff'], 5, null, -1); view.ring(sim.mate.x, sim.mate.z, '#cdb8ff', 2.4); say('D', 'Kurczak śpiewa. Robisz się senny i wolniejszy'); say('R', 'Kołysanka działa: hałas spada', 'good'); }
+    if (t === 'lull') { view.burst(sim.mate.x, sim.mate.z, ['#cdb8ff', '#ffffff'], 5, null, -1); view.ring(sim.mate.x, sim.mate.z, '#cdb8ff', 2.4); say('D', 'Kurczak śpiewa. Robisz się senny i wolniejszy'); say('R', 'Pośpiewaj chwilę, a Dave zaśnie głęboko', 'good'); }
+    if (t === 'deep') { view.ring(e.x, e.z, '#8effa8', 2); both('Śpisz głęboko', 'Głęboki sen! Możesz odejść: przez 14 sekund hałas liczy się w połowie', 'good'); audio.play({ type: 'silence' }); }
+    if (t === 'calm') { const g = $('#gain'), n = Math.round(e.n); if (n > 0) { const x = el(`<b class="less">−${n} hałasu</b>`); g.replaceChildren(x); setTimeout(() => x.remove(), 1600); } }
+    if (t === 'scatter') both('Bronie są teraz gdzie indziej', 'Rzeczy leżą w nowych miejscach. Zerknij na mapę', 'tip');
     if (t === 'pickup') { b('#7fa4ff', 6, 'r'); say('R', 'Klocek zebrany. Dave już na niego nie wejdzie', 'good'); }
     if (t === 'splat') both('', 'Pocisk zatrzymany! Dave jest bezpieczny', 'good');
     if (t === 'kill') { view.ring(e.x, e.z, '#c79bff', 1.4, 'd'); if (!sim.m.b && sim.mission.t !== 'survive') both(`Pokonany! ${sim.mons.length ? 'Zostało: ' + sim.mons.length : 'To już wszystkie'}`, '', 'good'); }
@@ -355,6 +360,14 @@
     if (t === 'bossAtk') view.ring(e.x, e.z, '#ff8a1f', 1.8);
     if (t === 'boom') view.ring(e.x, e.z, '#ff6a1f', 1.4);
     if (t === 'duck') { b('#ffe03f', 20, 'r'); say('R', 'Gumowa kaczka! Masz dodatkową gwiazdkę', 'good'); }
+    if (t === 'job') { const J = JOBS[e.t]; say('R', e.boss ? `Zdejmij pancerz: ${{ cable: 'wyrwij kabel w kolorze od Dave’a', panel: 'odkręć klapkę bossa', catch: 'złap 3 pociski i odrzuć' }[e.t]}` : `${J.re} ${J.name} ${J.tip}`, 'tip'); if (e.t === 'cable') say('D', 'Widzisz kolor kabla. Powiedz go Kurczakowi!', 'tip'); }
+    if (t === 'jobHit') { b('#8effa8', 8, 'r', -1); view.ring(e.x, e.z, '#4cd97b', 0.9, 'r'); if (e.t === 'catch') say('R', e.k >= 3 ? 'Komplet! Odrzuć w bossa' : `Złapane ${e.k}/3`, 'good'); }
+    if (t === 'jobMiss') { b('#ffe45c', 10, 'r'); flash('R', '#ffd23f99'); say('R', { cable: 'To nie ten kabel! Zapytaj Dave’a o kolor', panel: 'Kopnął prąd! Czekaj na zielone', ask: 'Sąsiad w to nie uwierzył' }[e.t], 'bad'); }
+    if (t === 'jobFail') { b(['#ffffff', '#ff8080'], 16, 'r'); view.ring(e.x, e.z, '#ff4a4a', 3, 'r'); say('R', 'Za późno! Zrobił się hałas', 'bad'); }
+    if (t === 'jobDone') {
+      b(['#8effa8', '#ffe45c', '#ffffff'], 18, e.boss ? null : 'r'); view.ring(e.x, e.z, '#8effa8', e.boss ? 3 : 1.6); flash('R', '#4cd97b77');
+      if (e.boss) { view.shake = 0.8; both('Kurczak zdjął pancerz! BIJ!', 'Pancerz zdjęty! Teraz przytrzymaj bossa', 'good'); } else say('R', { hold: 'Talerze uratowane!', ask: 'Sąsiad poszedł spać', panel: 'Prąd wrócił do normy', run: 'Chomik złapany!', cable: 'Zwarcie zażegnane' }[e.t] + ' Hałas spada', 'good');
+    }
     if (t === 'missionDone') {
       flash('D', '#4cd97b88'); flash('R', '#4cd97b88');
       const left = sim.night.missions.length - e.i - 1;
@@ -369,6 +382,7 @@
   }
   function onEvent(e) {
     if (mode === 'play') audio.play(e);
+    if (mode === 'play' && e.type === 'job') audio.play({ type: 'tick' });
     const D = view.d, R = view.w, b = (c, n, o) => view.burst(e.x, e.z, c, n, o);
     if (e.type === 'hit') { b('#ffe45c', 8); view.shake = Math.max(view.shake, e.boss ? 0.5 : 0.25); }
     if (e.type === 'kill') { b(['#c79bff', '#ff9ee0', '#ffe45c'], 14, 'd'); b(['#8d8f97', '#e8e8e8'], 8, 'r'); }
@@ -406,17 +420,44 @@
     if (mouseSet() === i) return `Chodź: <kbd>${SETS[i].show[0]}</kbd>, rozglądaj się myszą`;
     return i ? '<kbd>↑</kbd> <kbd>↓</kbd> chodzisz, <kbd>←</kbd> <kbd>→</kbd> obracasz się' : '<kbd>W</kbd> <kbd>S</kbd> chodzisz, <kbd>A</kbd> <kbd>D</kbd> obracasz się';
   };
+  // pierścień kurczy się do białej linii; zielony pas = kliknięcie się liczy
+  function syncHud(q, me) {
+    const he = other(me), key = `<kbd>${keyName(me, 'a')}</kbd>`, k = Math.max(0.2, 1 - 0.6 * (q.clock / q.per)), on = q.clock >= q.per - 0.4;
+    const txt = q.res ? { super: 'IDEALNIE! ★', ok: 'Razem! Dobrze', both: 'Nikt nie kliknął', [me]: 'Za późno! Kliknij na zielonym', [he]: 'Partner nie zdążył' }[q.res] : q.hit[me] !== null ? 'Masz to! Teraz partner…' : q.early[me] > 0 ? 'Za wcześnie, kliknij jeszcze raz' : on ? `TERAZ! ${key}` : `Kliknij ${key}, gdy pierścień wejdzie na zielone`;
+    const dot = (w, name) => `<span class="${q.hit[w] !== null ? 'on' : ''}">${q.hit[w] !== null ? '✔' : '○'} ${name}</span>`;
+    return `<div class="bubble sync ${q.res ? (q.res === 'super' || q.res === 'ok' ? 'good' : 'bad') : on ? 'now' : ''}"><div class="ring"><b></b><i style="transform:scale(${(q.res ? 0.4 : k).toFixed(3)})"></i></div><div class="txt">${txt}</div><div class="who2">${dot(me, 'Ty')}${dot(he, 'Partner')}</div></div>`;
+  }
+  // co ma teraz zrobić współlokator (i co powinien mu powiedzieć Dave)
+  function jobHud(j) {
+    const J = JOBS[j.t], dots = (n) => '●'.repeat(Math.floor(j.k)) + '○'.repeat(n - Math.floor(j.k)), kR = (k) => `<kbd>${keyName('R', k)}</kbd>`, c = j.c && `<span class="big" style="color:${DWD.PAD_COLORS[j.c]};-webkit-text-stroke:2px #1b1226">${DWD.PAD_SYM[j.c]}</span>${DWD.PAD_NAMES[j.c]}`;
+    const ask = DWD.ASK[j.q || 0], near = sim.jobNear(), boss = j.boss ? '<small>Zdejmij pancerz bossa!</small>' : '';
+    const R = {
+      hold: `${J.tip} ${kR('b')} ${Math.round((100 * j.k) / j.n)}%`, run: J.tip, cable: `${J.tip}, wyrwij właściwy: ${kR('b')}`,
+      panel: `${j.boss ? 'Odkręć klapkę z tyłu. ' : ''}${J.tip}: ${kR('b')} <span class="lamp ${j.on ? 'on' : ''}">${dots(j.n)}</span>`,
+      catch: j.k >= j.n ? `Masz jogurty! Podejdź i odrzuć: ${kR('b')}` : `Stań między bossem a Dave’em. Złapane: ${dots(j.n)}`,
+      ask: near ? `${ask[0]}<br>${kR('a')} ${ask[j.good ? 1 : 2]}<br>${kR('b')} ${ask[j.good ? 2 : 1]}` : J.tip,
+    }[j.t];
+    return { D: j.t === 'cable' ? `<div class="bubble"><small>Powiedz Kurczakowi, który kabel wyrwać:</small>${c}</div>` : j.boss ? `<div class="bubble"><small>${j.t === 'catch' ? 'Stój tak, żeby Kurczak łapał pociski za Ciebie' : 'Kurczak rozbraja pancerz. Unikaj ataków!'}</small></div>` : '', R: `<div class="bubble">${boss || `<small>${J.re} ${J.name}</small>`}${R}</div>` };
+  }
+  const TASK_ICO = { kill: '⚔️', collect: '⭐', go: '👣', carry: '🫶', survive: '⏳', chase: '💨', deliver: '📦', simon: '🎨', sync: '🎯', dance: '💃', learn: '🎓', boss: '👑' };
+  // kartka z zadaniem: która to misja, co robić, ile zostało i co będzie potem
+  function taskCard(half, txt, next, prog) {
+    const n = endless ? 0 : sim.night.missions.length, c = $('.card', half), p = /(\D*)(\d+)\/(\d+)/.exec(prog), max = p ? +p[3] : 0;
+    setTxt($('.task', c), txt); setTxt($('.ico', c), TASK_ICO[sim.mission.t]); c.classList.toggle('boss', sim.mission.t === 'boss');
+    setHtml($('.steps', c), endless ? `misja ${endless.done + 1}` : `<span class="sr">Zadanie ${sim.missionIdx + 1} z ${n}</span>` + Array.from({ length: n }, (_, i) => `<i class="${i < sim.missionIdx ? 'ok' : i === sim.missionIdx ? 'now' : ''}">${i < sim.missionIdx ? '✓' : i === sim.missionIdx ? i + 1 : ''}</i>`).join(''));
+    setHtml($('.prog', c), max ? `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < p[2] - (p[1] ? 1 : 0) ? 'ok' : ''}"></i>`).join('')}</span><b>${prog}</b>` : prog ? `<b>${prog}</b>` : '');
+    setTxt($('.next', c), next ? 'Potem: ' + next : '');
+  }
   function drawHud() {
     const s = sim, m = s.mission, q = s.m, hD = $('#hD'), hR = $('#hR');
-    const num = endless ? `Bezsenność: ${endless.done} misji` : `${s.missionIdx + 1}/${s.night.missions.length}`;
-    setTxt($('.task', hD), m.d); setTxt($('.task', hR), m.r);
-    const prog = [num, s.progress()].filter(Boolean).join(', ');
-    setTxt($('.prog', hD), prog); setTxt($('.prog', hR), prog);
+    const nx = endless || m.t === 'learn' ? null : s.night.missions[s.missionIdx + 1];
+    taskCard(hD, m.d, nx && nx.d, s.progress()); taskCard(hR, m.r, nx && nx.r, s.progress());
+    if (hud._mis !== m || hud._w !== innerWidth) for (const h of [hD, hR]) { hud._mis = m; hud._w = innerWidth; hud.style.setProperty(h === hD ? '--cd' : '--cr', $('.card', h).offsetHeight + 'px'); }
     const n = Math.min(100, s.noise), w = $('#wake');
     const calm = s.mate.lull && n > 1; hud.classList.toggle('danger', n > 75 && s.state === 'play' && !paused);
-    w.className = calm ? 'calm' : n > 75 ? 'hot' : n > 45 ? 'warm' : ''; w.setAttribute('aria-valuenow', Math.round(n));
+    w.className = calm || s.deep > 0 ? 'calm' : n > 75 ? 'hot' : n > 45 ? 'warm' : ''; w.setAttribute('aria-valuenow', Math.round(n));
     $('#bar i').style.width = n + '%'; $('#eye i').style.setProperty('--o', (n / 100).toFixed(2));
-    setTxt($('#wakeTxt'), calm ? 'Dave zasypia ♪' : n > 75 ? 'ZARAZ SIĘ OBUDZI!' : n > 45 ? 'Dave mruczy…' : 'Dave śpi');
+    setTxt($('#wakeTxt'), calm ? 'Dave zasypia ♪' : s.deep > 0 ? `Głęboki sen ${Math.ceil(s.deep)} s` : n > 75 ? 'ZARAZ SIĘ OBUDZI!' : n > 45 ? 'Dave mruczy…' : 'Dave śpi');
     $('#woke').hidden = s.state !== 'wake';
     // podpowiedzi krzyżowe
     let iD = '', iR = '';
@@ -431,9 +472,11 @@
     }
     if (m.t === 'sync' || m.t === 'dance') {
       if (!q.ready) iD = iR = '<div class="bubble">Stańcie obaj na zaznaczonym polu</div>';
-      else if (m.t === 'sync') { const k = Math.max(0, 1 - q.phase) * 50; iD = iR = `<div class="bubble">Uderzcie RAZEM, gdy pierścień dotknie środka<div class="ring"><i style="inset:${50 - Math.max(6, k)}%"></i></div></div>`; }
+      else if (m.t === 'sync') { iD = syncHud(q, 'D'); iR = syncHud(q, 'R'); }
       else { const st = q.steps[q.i]; if (st) { const b = (who) => `<div class="bubble"><small>${who}</small><span class="big">${ARW[st.dir]}</span>${ARWN[st.dir]}</div>`, wait = '<div class="bubble">Słuchaj partnera!</div>'; if (st.who === 'D') { iR = b('Powiedz Dave’owi:'); iD = wait; } else { iD = b('Powiedz Kurczakowi:'); iR = wait; } } }
     }
+    if (s.job && s.state === 'play') { const h = jobHud(s.job); iD += h.D; iR += h.R; }
+    else if (q.b && !q.b.shield) iR += `<div class="bubble">${q.grip ? 'Trzymasz go! Dave ma więcej czasu' : `Boss ogłuszony! Podejdź z pustymi rękami i trzymaj go: <kbd>${keyName('R', 'b')}</kbd>`}</div>`;
     setHtml($('.info', hD), iD); setHtml($('.info', hR), iR);
     // po Esc przeglądarka przez chwilę odmawia przejęcia myszy, wtedy wystarczy kliknąć w grę
     const stall = net && net.stall > 0.5, free = mouseSet() >= 0 && !noLock && !document.pointerLockElement && !(navigator.getGamepads && [...navigator.getGamepads()].some(Boolean));
@@ -447,22 +490,23 @@
     // podpowiedź przy celowniku: tylko gdy przycisk coś teraz zrobi
     const foe = view.target(view.d), bad = foe && foe.weak && foe.weak !== s.dave.weapon;
     setHtml($('.prompt', hD), !foe ? '' : foe.shield ? '🛡️ Pancerz, czekaj' : bad ? `Potrzebujesz: ${ITEMS[foe.weak].de} ${ITEMS[foe.weak].dream}` : `<kbd>${kD[1]}</kbd> uderz`);
-    setHtml($('.prompt', hR), !view.target(view.w) ? '' : u ? `<kbd>${kR[2]}</kbd> ${u.txt}` : act ? `<kbd>${kR[1]}</kbd> ${act}` : '');
+    setHtml($('.prompt', hR), !view.target(view.w) || (u && u.t === 'job' && s.job.t === 'ask') ? '' : u ? `<kbd>${kR[2]}</kbd> ${u.txt}` : act ? `<kbd>${kR[1]}</kbd> ${act}` : '');
     const bs = $('#boss'); bs.hidden = !q.b;
-    if (q.b) { setTxt($('span', bs), q.b.shield ? 'Pancerz! Unikaj ataków' : 'Ogłuszony! BIJ!'); $('i', bs).style.width = (100 * Math.max(0, q.b.hp)) / q.b.max + '%'; bs.className = q.b.shield ? '' : 'open'; }
+    if (q.b) { setTxt($('span', bs), q.b.shield ? 'Pancerz! Współlokator musi go zdjąć' : q.grip ? 'Przytrzymany! BIJ!' : 'Ogłuszony! BIJ!'); $('i', bs).style.width = (100 * Math.max(0, q.b.hp)) / q.b.max + '%'; bs.className = q.b.shield ? '' : 'open'; }
     drawMarks(); drawMap($('#mD'), true); drawMap($('#mR'), false);
   }
   // okrągła mapka: góra = kierunek patrzenia
   function drawMap(cv, dream) {
     const s = sim, e = dream ? s.dave : s.mate, c = cv.getContext('2d'), S = cv.width, u = S / 17, yaw = (dream ? view.d : view.w).yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), q = dream ? s.night.dream : s.night.real;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S); c.save();
-    c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 3, 0, 7); c.clip(); c.fillStyle = dream ? '#4a3a78' : '#0c1122'; c.fillRect(0, 0, S, S);
+    c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 3, 0, 7); c.clip(); if (dream) { const p = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); p.addColorStop(0, '#c9a56a'); p.addColorStop(1, '#8a6236'); c.fillStyle = p; } else c.fillStyle = '#0c1122'; c.fillRect(0, 0, S, S); // sen: mapa na pergaminie
     // świat -> mapka: w prawo to (-fz, fx), w górę to (fx, fz)
     c.setTransform(-fz * u, -fx * u, fx * u, -fz * u, S / 2 + (e.x * fz - e.z * fx) * u, S / 2 + (e.x * fx + e.z * fz) * u);
     const R = 9;
+    if (dream) { c.fillStyle = '#5a3a1c'; for (let z = Math.round(e.z) - R; z <= e.z + R; z++) for (let x = Math.round(e.x) - R; x <= e.x + R; x++) { const t = (s.grid[z] || [])[x]; if (t && t !== '#') c.fillRect(x - 0.72, z - 0.72, 1.44, 1.44); } } // atramentowy kontur
     for (let z = Math.round(e.z) - R; z <= e.z + R; z++) for (let x = Math.round(e.x) - R; x <= e.x + R; x++) {
       const t = (s.grid[z] || [])[x]; if (!t || t === '#') continue;
-      c.fillStyle = s.isGap(x, z) ? (dream ? q.lava : '#000') : t === '|' && !s.gateOpen ? '#ff3f3f' : DWD.SOLID.has(t) ? q.wall : q.floor[1]; c.fillRect(x - 0.52, z - 0.52, 1.04, 1.04);
+      c.fillStyle = s.isGap(x, z) ? (dream ? q.lava : '#000') : t === '|' && !s.gateOpen ? '#ff3f3f' : DWD.SOLID.has(t) ? (dream ? '#b98f56' : q.wall) : dream ? '#f4e3b8' : q.floor[1]; c.fillRect(x - 0.52, z - 0.52, 1.04, 1.04);
       if (t === 'P' && !dream) { c.fillStyle = '#59e08a'; c.fillRect(x - 0.3, z - 0.3, 0.6, 0.6); }
     }
     c.setTransform(1, 0, 0, 1, 0, 0); c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -474,7 +518,7 @@
     if (s.m.padsFor || ['go', 'carry'].includes(s.mission.t)) s.pads.forEach((p) => dot(p, DWD.PAD_COLORS[p.n], 0.45));
     s.shots.forEach((o) => o.mine || dot(o, '#ff8a1f', 0.25)); s.ghosts.forEach((o) => dot(o, '#fff', 0.3)); s.guards.forEach((o) => put(o, dream ? '👁️' : '👮'));
     if (dream) { if (s.mission.t !== 'survive') s.targets().forEach((o) => put(o, o.hp ? '⚔️' : '⭐', 1.4)); put(s.mate, '🐔'); }
-    else { s.items.forEach((o) => put(o, ITEMS[o.kind].re, ITEMS[o.kind].tool ? 1 : 1.4)); s.mons.forEach((o) => dot(o, '#ff5a5f', o.boss ? 0.8 : 0.4)); s.noisy.forEach((o) => o.on && put(o, '🔔', 1.8)); if (['sync', 'dance'].includes(s.mission.t)) s.targets().forEach((o) => put(o, '⭐')); if (s.m.rt && s.m.rt !== s.dave) put(s.m.rt, '⭐'); put(s.dave, '😴', 1.7); }
+    else { s.items.forEach((o) => put(o, ITEMS[o.kind].re, ITEMS[o.kind].tool ? 1 : 1.4)); s.mons.forEach((o) => dot(o, '#ff5a5f', o.boss ? 0.8 : 0.4)); s.noisy.forEach((o) => o.on && put(o, '🔔', 1.8)); if (s.job) (s.job.opts || [s.job]).forEach((o) => put(o, o.c && s.job.opts ? DWD.PAD_SYM[o.c] : JOBS[s.job.t].re, 1.7)); if (['sync', 'dance'].includes(s.mission.t)) s.targets().forEach((o) => put(o, '⭐')); if (s.m.rt && s.m.rt !== s.dave) put(s.m.rt, '⭐'); put(s.dave, '😴', 1.7); }
     c.fillStyle = '#ffd23f'; c.strokeStyle = '#1e1838'; c.lineWidth = 2; c.beginPath(); c.moveTo(S / 2, S / 2 - u); c.lineTo(S / 2 + u * 0.65, S / 2 + u * 0.7); c.lineTo(S / 2 - u * 0.65, S / 2 + u * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
   }
   function drawMarks() {
@@ -486,6 +530,10 @@
     if (s.m.padsFor === 'R') s.pads.forEach((p) => R(p, DWD.PAD_SYM[p.n]));
     s.noisy.filter((n) => n.on).forEach((n) => R(n, '🔔', 1));
     s.vases.filter((v) => !v.broken && v.wob > 0.3).forEach((v) => { R(v, '⚠️', 1); l[l.length - 1].p = v.wob; });
+    const j = s.job;
+    if (j && j.t === 'cable') j.opts.forEach((o) => { R(o, DWD.PAD_SYM[o.c]); if (!j.boss) l[l.length - 1].p = j.left / j.max; });
+    else if (j) { R(j.t === 'catch' && j.k < j.n ? s.dave : j, j.t === 'panel' ? (j.on ? '🟢' : '🔴') : JOBS[j.t].re, !j.boss); if (!j.boss) l[l.length - 1].p = j.left / j.max; }
+    if (s.m.b && !s.m.b.shield && !s.mate.hold) R(s.m.b, '✊');
     s.guards.filter((q) => q.talk <= 0 && dist(q, s.dave) < 7).forEach((q) => R(q, '👮', q.sees));
     if (dist(s.dave, s.mate) > 5 || s.m.rt === s.dave) R(s.dave, '😴');
     if (s.m.rt && s.m.rt !== s.dave && !['phone', 'vase'].includes(s.m.step)) R(s.m.rt, '⭐');
@@ -540,7 +588,7 @@
     const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t;
     view.adapt(dt * 1000); advance(dt);
     view.render(paused ? 0 : dt);
-    if (mode === 'play') { drawHud(); audio.boss = !!sim.m.b && !paused; audio.tension = sim.noise / 100; }
+    if (mode === 'play') { drawHud(); audio.boss = !!sim.m.b && !paused; audio.tension = sim.noise / 100; audio.split = !view.solo; audio.root = [0, 3, 5, -2, 2, -4, 1, 4, -1, 6][night] || 0; if (!paused) audio.world(sim); }
     else audio.boss = false;
     audio.music();
   }

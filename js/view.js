@@ -78,7 +78,7 @@
         side.scene.background = new T.Color(q.bg);
         side.scene.fog = dr ? new T.Fog(new T.Color(q.bg).lerp(new T.Color('#ffffff'), 0.45), 14, 75) : new T.Fog(q.bg, 7, n.outdoor ? 45 : 26);
         const c = q.floor.map((x) => new T.Color(x)), cw = new T.Color(q.wall), edge = c[0].clone().multiplyScalar(0.55), skirt = new T.Color('#6e6258'), rail = new T.Color('#d8d0c4');
-        const wall = [], trim = [], cren = [], deco = {}, decor = {}, lamps = [];
+        const wall = [], trim = [], deco = {}, decor = {}, lamps = [];
         const pos = [], col = [], quad = (a, b, d, e, color) => { for (const v of [a, b, d, a, d, e]) { pos.push(...v); col.push(color.r, color.g, color.b); } };
         const gapAt = (x, z) => sim.tile(x, z) === '~', deep = n.water ? -0.45 : -5;
         side.beams = []; side.belts = []; side.padMesh = {};
@@ -86,10 +86,9 @@
           const ch = sim.grid[z][x], y = H(x, z);
           if (ch === '#') {
             const inner = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dz]) => sim.grid[z + dz] && sim.grid[z + dz][x + dx] && sim.grid[z + dz][x + dx] !== '#');
-            const tall = dr ? y + 2.35 : roof ? top : y + 1.7;
-            wall.push({ x, z, y: y - 1, s: [1, tall - y + 1, 1], color: cw });
-            if (dr) cren.push({ x, z, y: tall, color: cw });
-            else if (inner.length && n.outdoor) trim.push({ x, z, y });
+            const tall = roof ? top : y + 1.7;
+            if (!dr) wall.push({ x, z, y: y - 1, s: [1, tall - y + 1, 1], color: cw });
+            if (!dr && inner.length && n.outdoor) trim.push({ x, z, y });
             for (const [dx, dz] of inner) {
               if (roof) for (const [lo, hi, color] of [[0, 0.16, skirt], [0.98, 1.04, rail]]) { // listwy idą po skosie razem z podłogą
                 const p = (e, up) => { const px = x + dx * 0.52 + dz * e, pz = z + dz * 0.52 - dx * e; return [px, H(px, pz) + up, pz]; };
@@ -104,15 +103,16 @@
           }
           const A = [x - 0.5, H(x - 0.5, z - 0.5), z - 0.5], B = [x - 0.5, H(x - 0.5, z + 0.5), z + 0.5], C = [x + 0.5, H(x + 0.5, z + 0.5), z + 0.5], D = [x + 0.5, H(x + 0.5, z - 0.5), z - 0.5];
           if (ch === '~') { // ściany przepaści albo basenu
+            if (dr) continue; // sen rysuje dream.js
             const low = (v) => [v[0], y + deep - 0.2, v[2]];
             for (const [dx, dz, p, r] of [[0, -1, A, D], [0, 1, C, B], [-1, 0, B, A], [1, 0, D, C]]) if (!gapAt(x + dx, z + dz)) quad(p, low(p), low(r), r, edge);
             const Y = (v) => [v[0], v[1] + deep, v[2]];
-            const lc = new T.Color(dr ? q.lava : n.water ? '#2f86b8' : '#03050a').multiplyScalar(1 - ((x + z) % 2) * 0.12);
+            const lc = new T.Color(n.water ? '#2f86b8' : '#03050a').multiplyScalar(1 - ((x + z) % 2) * 0.12);
             (side.liquid = side.liquid || { pos: [], col: [] });
             for (const v of [Y(A), Y(B), Y(C), Y(A), Y(C), Y(D)]) { side.liquid.pos.push(...v); side.liquid.col.push(lc.r, lc.g, lc.b); }
             continue;
           }
-          quad(A, B, C, D, c[(x + z) % 2]);
+          if (!dr) quad(A, B, C, D, c[(x + z) % 2]);
           if (n.decor[ch]) { const name = n.decor[ch][k], sy = TALL[name] || 1; (decor[name] = decor[name] || []).push({ x, z, y: y - 0.03, s: [1, sy, 1], ry: 'bush rock crystal mushroom cloud bones statue statueGold tree'.split(' ').includes(name) ? ((x * 7 + z * 13) % 6) - 3 : 0 }); }
           if (ch === 'P') { const p = DWD.model(dr ? 'plateDream' : 'plate'); p.position.set(x, y, z); map.add(p); }
           if (ch === '|') { const b = DWD.model(dr ? 'flame' : 'beam'); b.position.set(x, y, z); b.scale.setScalar(1.5); map.add(b); side.beams.push(b); }
@@ -123,10 +123,11 @@
           if (roof && x % 4 === 2 && z % 4 === 2) lamps.push({ x, z, y: top });
         }
         const mesh = (p, cl, mat) => { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(cl, 3)); geo.computeVertexNormals(); return own(geo, mat); };
-        mesh(pos, col, new T.MeshToonMaterial({ vertexColors: true, gradientMap: DWD.mats.ramp, side: T.DoubleSide })).receiveShadow = true;
+        if (dr) DWD.dreamMap(side, sim, map, own, H, deep, deco.torch);
+        else mesh(pos, col, new T.MeshToonMaterial({ vertexColors: true, gradientMap: DWD.mats.ramp, side: T.DoubleSide })).receiveShadow = true;
         if (side.liquid) { mesh(side.liquid.pos, side.liquid.col, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })); side.liquid = null; }
-        map.add(DWD.instances('wall', wall));
-        if (dr) map.add(DWD.instances('crenel', cren)); else if (n.outdoor) map.add(DWD.instances('fence', trim));
+        if (!dr) map.add(DWD.instances('wall', wall));
+        if (!dr && n.outdoor) map.add(DWD.instances('fence', trim));
         for (const set of [decor, deco]) for (const [name, list] of Object.entries(set)) map.add(DWD.instances(name, list));
         if (roof) {
           const cl = own(new T.PlaneGeometry(sim.w, sim.h), new T.MeshBasicMaterial({ color: cw.clone().multiplyScalar(0.42) }));
@@ -147,12 +148,15 @@
     }
     sky(side, n, map, own, rnd) {
       const dr = side.dream, w = n.map[0].length, h = n.map.length, cx = w / 2, cz = h / 2;
+      if (dr) DWD.dreamSky(side, n.dream, own, new T.Vector3(-0.42, 0.5, 0.62)).position.set(cx, 0, cz);
+      else {
       // kopuła z przejściem kolorów
-      const geo = new T.SphereGeometry(110, 24, 14), a = new T.Color(dr ? n.dream.bg : n.real.bg), b = dr ? a.clone().lerp(new T.Color('#ffffff'), 0.55) : a.clone().lerp(new T.Color('#4a5fa8'), 0.5), cl = [];
+      const geo = new T.SphereGeometry(110, 24, 14), a = new T.Color(n.real.bg), b = a.clone().lerp(new T.Color('#4a5fa8'), 0.5), cl = [];
       for (let i = 0; i < geo.attributes.position.count; i++) { const t = a.clone().lerp(b, 1 - smooth(Math.abs(geo.attributes.position.getY(i)) / 60)); cl.push(t.r, t.g, t.b); }
       geo.setAttribute('color', new T.Float32BufferAttribute(cl, 3));
       own(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false })).position.set(cx, 0, cz);
-      const moon = own(new T.SphereGeometry(dr ? 9 : 5, 24, 16), new T.MeshBasicMaterial({ color: dr ? '#fff6c9' : '#f3f0dc', fog: false })); moon.position.set(cx + 34, 34, cz - 70);
+      const moon = own(new T.SphereGeometry(5, 24, 16), new T.MeshBasicMaterial({ color: '#f3f0dc', fog: false })); moon.position.set(cx + 34, 34, cz - 70);
+      }
       const ring = (count, r0, r1, f) => Array.from({ length: count }, (_, i) => { const t = (i / count) * 6.283 + rnd(i, 4) * 0.3, r = r0 + rnd(i, 5) * (r1 - r0); return { x: cx + Math.cos(t) * r, z: cz + Math.sin(t) * r, ry: rnd(i, 6) * 6, ...f(i) }; });
       if (dr) {
         map.add(DWD.instances('cloudBig', ring(34, 24, 52, (i) => { const s = 1.4 + rnd(i, 7) * 2.6; return { y: -4 + rnd(i, 8) * 20, s: [s, s * 0.8, s] }; }), [['s', '#ffffff', [0.9], [-0.7, 0, 0]], ['s', '#ffffff', [1.2], [0.4, 0.2, 0]], ['s', '#ffffff', [0.7], [1.5, -0.1, 0.2]]]));
@@ -220,6 +224,7 @@
     sync(side, dt) {
       const s = this.sim, dr = side.dream, t = this.t, pre = dr ? 'd_' : 'r_';
       const D = side.dave, R = side.mate, hold = s.mate.hold;
+      if (dr) DWD.dreamTick(side, t);
       if (!dr) { // śpiący Dave oczami współlokatora
         this.animRig(D, s.dave, t, dt); this.apart(D, side, s.mate);
         const hit = Math.max(0, s.dave.swing) / 0.22;
@@ -249,6 +254,16 @@
       for (const n of s.noisy) { const o = put(n, dr ? 'banshee' : s.night.noisy), k = n.on ? 1 + Math.sin(t * 30) * 0.12 : 1; o.scale.set(k, 2 - k, k); o.rotation.z = n.on ? Math.sin(t * 40) * 0.1 : 0; o.rotation.y = dr ? Math.atan2(s.dave.x - n.x, s.dave.z - n.z) : 0; }
       if (!dr) for (const l of s.lego) put(l, 'lego');
       if (!dr) for (const k of s.ducks) put(k, 'duck').rotation.y = t;
+      const j = s.job;
+      if (!dr && j) {
+        if (j.t === 'cable') for (const o of j.opts) put(o, 'jCable' + o.c);
+        else if (!j.boss) {
+          const o = at('j' + j.id + (j.t === 'panel' && j.on ? 'on' : ''), { hold: 'jPlates', panel: j.on ? 'jFuseOn' : 'jFuseOff', ask: 'jNeighbor', run: 'jHamster' }[j.t], j);
+          if (j.t === 'hold') o.rotation.z = Math.sin(t * 9) * 0.13 * (1 - j.k / j.n);
+          if (j.t === 'ask') { o.rotation.y = Math.atan2(s.mate.x - j.x, s.mate.z - j.z); o.position.y += Math.abs(Math.sin(t * 8)) * 0.06; }
+          if (j.t === 'run') { o.rotation.y = Math.atan2(j.vx, j.vz); o.position.y += Math.abs(Math.sin(t * 16)) * 0.07; }
+        }
+      }
       for (const c of s.crystals) { const o = put(c, dr ? 'gem' : 'sock', dr ? 0.2 + Math.sin(t * 3 + c.id) * 0.1 : 0); if (dr) o.rotation.y = t * 2; }
       for (const p of s.pals) {
         const o = put(p, dr ? p.look[1] : p.look[0]);
@@ -311,7 +326,7 @@
       const s = this.sim, r = s.mate, w = DWD.ITEMS[s.dave.weapon];
       if (s.state !== 'play') return null;
       if (side.dream) return s.mons.find((m) => s.inArc(m, w.shot ? 5 : w.range + m.r - 0.3)) || null;
-      const u = s.usable(); if (u) return u.o;
+      const u = s.usable(); if (u) return u.t === 'grip' && s.m.grip ? null : u.o;
       if (!r.hold) return s.itemAhead();
       if (r.hold.kind === 'plank') return s.gapNear();
       return !DWD.ITEMS[r.hold.kind].tool && DWD.dist(r, s.dave) < 1.7 ? s.dave : null;
